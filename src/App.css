@@ -1,0 +1,264 @@
+.app {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.app-header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.app-header h1 {
+  margin: 0 0 0.5rem;
+  font-size: 2rem;
+}
+
+.subtitle {
+  color: #cdeadf;
+  margin: 0;
+}
+
+.card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 1.75rem;
+  backdrop-filter: blur(6px);
+}
+
+.card h2 {
+  margin-top: 0;
+}
+
+.hint {
+  color: #cdeadf;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #ffb4a2;
+  font-weight: 600;
+}
+
+.size-options {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+}
+
+.size-btn {
+  padding: 0.75rem 1.25rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f1faee;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.size-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.size-btn.active {
+  background: #52b788;
+  border-color: #52b788;
+  color: #081c15;
+  font-weight: 700;
+}
+
+.total-players-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.total-players-row label {
+  font-weight: 600;
+}
+
+.total-players-row input {
+  width: 90px;
+}
+
+input[type='text'],
+input[type='number'] {
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1faee;
+  font-size: 1rem;
+}
+
+input[type='text']::placeholder {
+  color: #a9c7bb;
+}
+
+input:focus {
+  outline: 2px solid #52b788;
+}
+
+.primary-btn,
+.secondary-btn {
+  padding: 0.75rem 1.5rem;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: none;
+}
+
+.primary-btn {
+  background: #52b788;
+  color: #081c15;
+}
+
+.primary-btn:hover {
+  background: #74c69d;
+}
+
+.secondary-btn {
+  background: transparent;
+  color: #f1faee;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.secondary-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.button-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.export-section {
+  margin-top: 1.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.export-time-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.export-time-row input {
+  width: 100px;
+}
+
+.export-preview {
+  width: 100%;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  padding: 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1faee;
+  white-space: pre-wrap;
+}
+
+.export-preview:focus {
+  outline: 2px solid #52b788;
+}
+
+.grid-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.grid-row {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr 6rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.grid-header {
+  font-weight: 700;
+  color: #cdeadf;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.row-index {
+  color: #a9c7bb;
+  text-align: center;
+}
+
+.teams-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+
+.team-card {
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+
+.team-card h3 {
+  margin-top: 0;
+  color: #74c69d;
+}
+
+.team-card ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.team-card li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+}
+
+.ranking-pill {
+  background: #52b788;
+  color: #081c15;
+  font-weight: 700;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.team-footer {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+  color: #cdeadf;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  padding-top: 0.6rem;
+}
+
+@media (max-width: 480px) {
+  .grid-row {
+    grid-template-columns: 2rem 1fr 5rem;
+  }
+}
