@@ -1,0 +1,155 @@
+import { describe, it, expect } from 'vitest'
+import fc from 'fast-check'
+import {
+  balanceTeams,
+  exactAssign,
+  greedyAssign,
+  improveBySwaps,
+  spread,
+  teamCapacities,
+} from './balance.js'
+
+const roster = (rankings) =>
+  rankings.map((ranking, i) => ({ id: `p${i}`, name: `P${i}`, ranking }))
+
+const swapped = (players, k) => improveBySwaps(greedyAssign(players, k))
+const exact = (players, k) => exactAssign(players, k).teams
+
+// Reference answer: try every assignment that respects the capacities.
+function bruteForceSpread(players, numTeams) {
+  const caps = teamCapacities(players.length, numTeams)
+  const units = players.map((p) => Math.round(p.ranking * 100))
+  const sums = new Array(numTeams).fill(0)
+  const counts = new Array(numTeams).fill(0)
+  let best = Infinity
+  ;(function go(i) {
+    if (i === units.length) {
+      best = Math.min(best, Math.max(...sums) - Math.min(...sums))
+      return
+    }
+    for (let t = 0; t < numTeams; t++) {
+      if (counts[t] === caps[t]) continue
+      sums[t] += units[i]
+      counts[t]++
+      go(i + 1)
+      sums[t] -= units[i]
+      counts[t]--
+    }
+  })(0)
+  return best / 100
+}
+
+// Peer-average rankings: 1.00–5.00 with two decimals.
+const rankingArb = fc.integer({ min: 100, max: 500 }).map((u) => u / 100)
+const caseArb = (maxPlayers) =>
+  fc.record({
+    numTeams: fc.integer({ min: 2, max: 4 }),
+    rankings: fc.array(rankingArb, { minLength: 0, maxLength: maxPlayers }),
+  })
+
+const strategies = {
+  greedy: greedyAssign,
+  'greedy + swaps': swapped,
+  exact,
+  balanceTeams,
+}
+
+describe('teamCapacities', () => {
+  it('splits players as evenly as possible', () => {
+    expect(teamCapacities(15, 3)).toEqual([5, 5, 5])
+    expect(teamCapacities(16, 3)).toEqual([6, 5, 5])
+    expect(teamCapacities(2, 3)).toEqual([1, 1, 0])
+  })
+})
+
+describe.each(Object.entries(strategies))('%s — invariants', (_, assign) => {
+  it('assigns every player exactly once, sizes differ by ≤ 1, sums are correct', () => {
+    fc.assert(
+      fc.property(caseArb(15), ({ numTeams, rankings }) => {
+        const players = roster(rankings)
+        const teams = assign(players, numTeams)
+
+        expect(teams).toHaveLength(numTeams)
+        const ids = teams.flatMap((t) => t.players.map((p) => p.id)).sort()
+        expect(ids).toEqual(players.map((p) => p.id).sort())
+
+        const sizes = teams.map((t) => t.players.length)
+        expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+
+        for (const t of teams) {
+          const expected = t.players.reduce((a, p) => a + Math.round(p.ranking * 100), 0) / 100
+          expect(t.sum).toBe(expected)
+        }
+      }),
+      { numRuns: 200 }
+    )
+  })
+})
+
+describe('quality ordering', () => {
+  it('swaps never make greedy worse, exact never worse than swaps', () => {
+    fc.assert(
+      fc.property(caseArb(15), ({ numTeams, rankings }) => {
+        const players = roster(rankings)
+        const g = spread(greedyAssign(players, numTeams))
+        const s = spread(swapped(players, numTeams))
+        const e = spread(exact(players, numTeams))
+        expect(s).toBeLessThanOrEqual(g)
+        expect(e).toBeLessThanOrEqual(s)
+      }),
+      { numRuns: 200 }
+    )
+  })
+
+  it('exact matches brute force and reports optimal on small rosters', () => {
+    fc.assert(
+      fc.property(caseArb(10), ({ numTeams, rankings }) => {
+        const players = roster(rankings)
+        const result = exactAssign(players, numTeams)
+        expect(result.optimal).toBe(true)
+        expect(spread(result.teams)).toBe(bruteForceSpread(players, numTeams))
+      }),
+      { numRuns: 150 }
+    )
+  })
+})
+
+describe('known cases', () => {
+  it('swaps fix a greedy mistake', () => {
+    const players = roster([4, 3, 5, 5, 1, 3, 5, 4, 4])
+    expect(spread(greedyAssign(players, 3))).toBe(2)
+    expect(spread(swapped(players, 3))).toBe(1)
+  })
+
+  it('exact finds a perfect split that local search misses', () => {
+    const players = roster([5, 1.5, 3, 2.5, 4, 4, 4, 3.5, 1])
+    expect(spread(swapped(players, 3))).toBe(1)
+    const result = exactAssign(players, 3)
+    expect(result.optimal).toBe(true)
+    expect(spread(result.teams)).toBe(0)
+    expect(result.teams.map((t) => t.sum)).toEqual([9.5, 9.5, 9.5])
+  })
+
+  it('totals have no floating-point noise', () => {
+    const teams = balanceTeams(roster([0.1, 0.2, 0.3, 0.1, 0.2, 0.3]), 3)
+    for (const t of teams) expect(t.sum).toBeCloseTo(0.4, 10)
+    expect(teams.map((t) => t.sum)).toEqual([0.4, 0.4, 0.4])
+  })
+
+  it('falls back to the best known split when the node budget runs out', () => {
+    const players = roster([4.37, 2.11, 3.98, 1.45, 4.82, 3.33, 2.76, 3.01, 4.05, 1.9, 2.5, 3.67])
+    const seed = swapped(players, 3)
+    const result = exactAssign(players, 3, { nodeLimit: 5 })
+    expect(result.optimal).toBe(false)
+    expect(spread(result.teams)).toBeLessThanOrEqual(spread(seed))
+  })
+
+  it('handles more teams than players and an empty roster', () => {
+    expect(balanceTeams(roster([3, 4]), 3).map((t) => t.players.length)).toEqual([1, 1, 0])
+    expect(balanceTeams([], 3)).toEqual([
+      { players: [], sum: 0 },
+      { players: [], sum: 0 },
+      { players: [], sum: 0 },
+    ])
+  })
+})
