@@ -1,0 +1,59 @@
+import { useState } from 'react'
+import { buildWhatsAppMessage, copyToClipboard } from '../whatsapp.js'
+import { spread } from '../balance.js'
+
+export default function TeamsResult({ teams, children }) {
+  const [gameTime, setGameTime] = useState('20:00')
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const message = buildWhatsAppMessage(teams, gameTime)
+
+  async function exportToWhatsApp() {
+    if (await copyToClipboard(message)) {
+      setError('')
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } else {
+      setError('ההעתקה נכשלה — אפשר להעתיק ידנית מהתיבה למעלה.')
+    }
+  }
+
+  return (
+    <>
+      <div className="teams-grid">
+        {teams.map((team, i) => (
+          <div className="team-card" key={i}>
+            <h3>קבוצה {i + 1}</h3>
+            <ul>
+              {team.players.map((p) => (
+                <li key={p.id}>
+                  <span>{p.name}</span>
+                  <span className="ranking-pill">{p.ranking}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="team-footer">
+              <span>{team.players.length} שחקנים</span>
+              <span>סה"כ: {team.sum}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="hint">הפרש בין הקבוצה החזקה לחלשה: {spread(teams).toFixed(2)}</p>
+
+      <div className="export-section">
+        <div className="export-time-row">
+          <label htmlFor="game-time">שעת המשחק</label>
+          <input id="game-time" type="text" value={gameTime} onChange={(e) => setGameTime(e.target.value)} />
+        </div>
+        <textarea className="export-preview" dir="rtl" readOnly rows={7 + teams.length} value={message} />
+        <button className="primary-btn" onClick={exportToWhatsApp}>
+          {copied ? '✅ הועתק! אפשר להדביק בוואטסאפ' : '📋 ייצוא לוואטסאפ'}
+        </button>
+        {error && <p className="error">{error}</p>}
+      </div>
+
+      {children && <div className="button-row">{children}</div>}
+    </>
+  )
+}
