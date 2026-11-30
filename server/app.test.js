@@ -1,0 +1,247 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createApp } from './app.js'
+import { createPgliteDb } from './db/pglite.js'
+import { blendedRating } from '../src/rating.js'
+
+let db
+let app
+
+beforeAll(async () => {
+  db = await createPgliteDb() // in-memory, real Postgres
+  app = createApp({ db })
+})
+afterAll(() => db.close())
+
+async function call(method, path, { body, admin, player } = {}) {
+  const headers = { 'content-type': 'application/json' }
+  if (admin) headers['x-admin-token'] = admin
+  if (player) headers['x-player-token'] = player
+  const res = await app.request(`/api${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  return { status: res.status, body: await res.json() }
+}
+
+async function newGroup(players = [{ name: 'Dani', rating: 4 }, { name: 'Moshe' }, { name: 'Avi', rating: 2.5 }]) {
+  const { status, body } = await call('POST', '/groups', { body: { name: 'Tuesday', players } })
+  expect(status).toBe(201)
+  const { slug, adminToken } = body
+  const roster = (await call('GET', `/groups/${slug}`)).body.players
+  const id = Object.fromEntries(roster.map((p) => [p.name, p.id]))
+  return { slug, admin: adminToken, id }
+}
+
+async function claim(slug, playerId) {
+  const res = await call('POST', `/groups/${slug}/players/${playerId}/claim`)
+  expect(res.status).toBe(201)
+  return res.body.playerToken
+}
+
+describe('blendedRating', () => {
+  it('uses the baseline as weighted virtual votes', () => {
+    expect(blendedRating({ baseline: 4, voteSum: 0, voteCount: 0, baselineWeight: 5 })).toBe(4)
+    expect(blendedRating({ baseline: 4, voteSum: 10, voteCount: 5, baselineWeight: 5 })).toBe(3)
+    expect(blendedRating({ baseline: null, voteSum: 9, voteCount: 2, baselineWeight: 5 })).toBe(4.5)
+    expect(blendedRating({ baseline: null, voteSum: 0, voteCount: 0, baselineWeight: 5 })).toBe(3)
+  })
+})
+
+describe('groups', () => {
+  it('creates a group with an imported roster', async () => {
+    const { slug } = await newGroup()
+    const { body } = await call('GET', `/groups/${slug}`)
+    expect(body.group.name).toBe('Tuesday')
+    expect(body.isAdmin).toBe(false)
+    expect(body.players.map((p) => [p.name, p.rating])).toEqual([
+      ['Avi', 2.5],
+      ['Dani', 4],
+      ['Moshe', 3],
+    ])
+    // Non-admins don't see baselines or inactive flags.
+    expect(body.players[0]).not.toHaveProperty('baseline')
+  })
+
+  it('rejects bad input', async () => {
+    expect((await call('POST', '/groups', { body: { name: '' } })).status).toBe(400)
+    const dup = await call('POST', '/groups', { body: { name: 'x', players: [{ name: 'Dani' }, { name: 'dani' }] } })
+    expect(dup.body.error).toBe('duplicate_name')
+    const rating = await call('POST', '/groups', { body: { name: 'x', players: [{ name: 'A', rating: 6 }] } })
+    expect(rating.body.error).toBe('invalid_rating')
+    expect((await call('GET', '/groups/nope')).status).toBe(404)
+  })
+
+  it('recognises the admin token, and only that token', async () => {
+    const { slug, admin } = await newGroup()
+    expect((await call('GET', `/groups/${slug}`, { admin })).body.isAdmin).toBe(true)
+    expect((await call('GET', `/groups/${slug}`, { admin: 'wrong' })).body.isAdmin).toBe(false)
+    const other = await newGroup()
+    expect((await call('GET', `/groups/${slug}`, { admin: other.admin })).body.isAdmin).toBe(false)
+  })
+})
+
+describe('admin roster management', () => {
+  it('adds players and updates baselines on re-import', async () => {
+    const { slug, admin } = await newGroup()
+    const res = await call('POST', `/groups/${slug}/players`, {
+      admin,
+      body: { players: [{ name: 'Yossi', rating: 3.75 }, { name: 'DANI', rating: 4.5 }] },
+    })
+    expect(res.status).toBe(200)
+    const players = (await call('GET', `/groups/${slug}`, { admin })).body.players
+    expect(players.find((p) => p.name === 'Yossi').rating).toBe(3.75)
+    expect(players.find((p) => p.name === 'Dani').baseline).toBe(4.5)
+    expect(players).toHaveLength(4)
+  })
+
+  it('deactivated players disappear for non-admins', async () => {
+    const { slug, admin, id } = await newGroup()
+    await call('PATCH', `/groups/${slug}/players/${id.Moshe}`, { admin, body: { active: false } })
+    expect((await call('GET', `/groups/${slug}`)).body.players.map((p) => p.name)).toEqual(['Avi', 'Dani'])
+    expect((await call('GET', `/groups/${slug}`, { admin })).body.players).toHaveLength(3)
+  })
+
+  it('rename to an existing name is a 409', async () => {
+    const { slug, admin, id } = await newGroup()
+    const res = await call('PATCH', `/groups/${slug}/players/${id.Moshe}`, { admin, body: { name: 'avi' } })
+    expect(res.status).toBe(409)
+  })
+
+  it('is forbidden without the admin token', async () => {
+    const { slug, id } = await newGroup()
+    const player = await claim(slug, id.Dani)
+    expect((await call('POST', `/groups/${slug}/players`, { player, body: { players: [] } })).status).toBe(403)
+    expect((await call('PATCH', `/groups/${slug}/players/${id.Avi}`, { body: { active: false } })).status).toBe(403)
+    expect((await call('DELETE', `/groups/${slug}/players/${id.Dani}/claim`)).status).toBe(403)
+  })
+})
+
+describe('claiming a name', () => {
+  it('is first come, first served', async () => {
+    const { slug, id } = await newGroup()
+    await claim(slug, id.Dani)
+    const again = await call('POST', `/groups/${slug}/players/${id.Dani}/claim`)
+    expect(again.status).toBe(409)
+    expect(again.body.error).toBe('already_claimed')
+  })
+
+  it('only one of many concurrent claims wins', async () => {
+    const { slug, id } = await newGroup()
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => call('POST', `/groups/${slug}/players/${id.Avi}/claim`))
+    )
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1)
+    expect(results.filter((r) => r.status === 409)).toHaveLength(7)
+  })
+
+  it('the token identifies the player', async () => {
+    const { slug, id } = await newGroup()
+    const player = await claim(slug, id.Dani)
+    const { body } = await call('GET', `/groups/${slug}`, { player })
+    expect(body.me).toEqual({ id: id.Dani, name: 'Dani', votes: {} })
+    expect(body.players.find((p) => p.name === 'Dani').claimed).toBe(true)
+  })
+
+  it('one browser cannot claim two names', async () => {
+    const { slug, id } = await newGroup()
+    const player = await claim(slug, id.Dani)
+    const res = await call('POST', `/groups/${slug}/players/${id.Avi}/claim`, { player })
+    expect(res.body.error).toBe('already_identified')
+  })
+
+  it("a player token from another group doesn't work here", async () => {
+    const a = await newGroup()
+    const b = await newGroup()
+    const player = await claim(a.slug, a.id.Dani)
+    expect((await call('GET', `/groups/${b.slug}`, { player })).body.me).toBeNull()
+    expect((await call('PUT', `/groups/${b.slug}/votes`, { player, body: { votes: {} } })).status).toBe(403)
+  })
+})
+
+describe('voting', () => {
+  it('blends votes into the rating and keeps them private', async () => {
+    const { slug, id } = await newGroup()
+    const dani = await claim(slug, id.Dani)
+    const avi = await claim(slug, id.Avi)
+
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 5, [id.Avi]: 1 } } })
+    await call('PUT', `/groups/${slug}/votes`, { player: avi, body: { votes: { [id.Moshe]: 4 } } })
+
+    const anon = (await call('GET', `/groups/${slug}`)).body
+    const moshe = anon.players.find((p) => p.name === 'Moshe')
+    expect(moshe).toMatchObject({ rating: 4.5, voteCount: 2 }) // no baseline → plain mean
+    const aviRow = anon.players.find((p) => p.name === 'Avi')
+    expect(aviRow.rating).toBe(Math.round(((2.5 * 5 + 1) / 6) * 100) / 100) // baseline 2.5 ×5 + one vote
+    expect(JSON.stringify(anon)).not.toMatch(/"votes"/)
+
+    // Each player sees only their own votes.
+    const mine = (await call('GET', `/groups/${slug}`, { player: avi })).body.me.votes
+    expect(mine).toEqual({ [id.Moshe]: 4 })
+  })
+
+  it('updates and removes votes', async () => {
+    const { slug, id } = await newGroup()
+    const dani = await claim(slug, id.Dani)
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 2 } } })
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 4 } } })
+    let me = (await call('GET', `/groups/${slug}`, { player: dani })).body.me
+    expect(me.votes).toEqual({ [id.Moshe]: 4 })
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: null } } })
+    me = (await call('GET', `/groups/${slug}`, { player: dani })).body.me
+    expect(me.votes).toEqual({})
+  })
+
+  it('validates votes', async () => {
+    const { slug, id } = await newGroup()
+    const dani = await claim(slug, id.Dani)
+    const put = (votes) => call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes } })
+    expect((await put({ [id.Dani]: 5 })).body.error).toBe('cannot_rate_self')
+    expect((await put({ [id.Avi]: 6 })).body.error).toBe('invalid_rating')
+    expect((await put({ [id.Avi]: 2.5 })).body.error).toBe('invalid_rating')
+    expect((await put({ 'not-a-uuid': 3 })).body.error).toBe('invalid_player_id')
+    expect((await call('PUT', `/groups/${slug}/votes`, { body: { votes: { [id.Avi]: 3 } } })).status).toBe(403)
+  })
+
+  it('ignores votes for players in another group', async () => {
+    const a = await newGroup()
+    const b = await newGroup()
+    const dani = await claim(a.slug, a.id.Dani)
+    const res = await call('PUT', `/groups/${a.slug}/votes`, { player: dani, body: { votes: { [b.id.Moshe]: 5 } } })
+    expect(res.status).toBe(200)
+    expect((await call('GET', `/groups/${b.slug}`)).body.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
+  })
+
+  it('the database itself rejects cross-group and self votes', async () => {
+    const a = await newGroup()
+    const b = await newGroup()
+    const [{ id: groupA }] = await db.query('SELECT id FROM groups WHERE slug = $1', [a.slug])
+    await expect(
+      db.query('INSERT INTO votes (group_id, rater_id, ratee_id, rating) VALUES ($1, $2, $3, 3)', [groupA, a.id.Dani, b.id.Moshe])
+    ).rejects.toThrow(/foreign key/)
+    await expect(
+      db.query('INSERT INTO votes (group_id, rater_id, ratee_id, rating) VALUES ($1, $2, $2, 3)', [groupA, a.id.Dani])
+    ).rejects.toThrow(/check constraint/)
+  })
+
+  it('votes from deactivated players stop counting', async () => {
+    const { slug, admin, id } = await newGroup()
+    const dani = await claim(slug, id.Dani)
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 5 } } })
+    await call('PATCH', `/groups/${slug}/players/${id.Dani}`, { admin, body: { active: false } })
+    const moshe = (await call('GET', `/groups/${slug}`)).body.players.find((p) => p.name === 'Moshe')
+    expect(moshe).toMatchObject({ rating: 3, voteCount: 0 })
+  })
+
+  it('admin reset frees the name and deletes the votes cast under it', async () => {
+    const { slug, admin, id } = await newGroup()
+    const dani = await claim(slug, id.Dani)
+    await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 5 } } })
+
+    expect((await call('DELETE', `/groups/${slug}/players/${id.Dani}/claim`, { admin })).status).toBe(200)
+    const after = (await call('GET', `/groups/${slug}`, { player: dani })).body
+    expect(after.me).toBeNull() // old link no longer works
+    expect(after.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
+    await claim(slug, id.Dani) // name is free again
+  })
+})

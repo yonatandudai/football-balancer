@@ -1,0 +1,52 @@
+// Single source of truth for the schema. Idempotent, so it can run on every
+// cold start in dev and via `npm run db:migrate` against Neon.
+//
+// Integrity rules live in the database, not just the API:
+//   • votes carry group_id with composite FKs, so a vote can never link
+//     players from two different groups
+//   • a player can't rate themselves, ratings are whole numbers 1–5
+//   • names are unique per group, case-insensitively
+//   • only token *hashes* are stored
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS groups (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug             text NOT NULL UNIQUE,
+  name             text NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+  admin_token_hash text NOT NULL,
+  baseline_weight  smallint NOT NULL DEFAULT 5 CHECK (baseline_weight BETWEEN 0 AND 50),
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS players (
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id         uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  name             text NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+  baseline_units   smallint CHECK (baseline_units BETWEEN 100 AND 500),
+  claim_token_hash text UNIQUE,
+  claimed_at       timestamptz,
+  active           boolean NOT NULL DEFAULT true,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (group_id, id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS players_group_name_ci ON players (group_id, lower(name));
+
+CREATE TABLE IF NOT EXISTS votes (
+  group_id   uuid NOT NULL,
+  rater_id   uuid NOT NULL,
+  ratee_id   uuid NOT NULL,
+  rating     smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (rater_id, ratee_id),
+  CHECK (rater_id <> ratee_id),
+  FOREIGN KEY (group_id, rater_id) REFERENCES players(group_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (group_id, ratee_id) REFERENCES players(group_id, id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS votes_ratee ON votes (ratee_id);
+`
+
+/** Split into single statements (Neon's HTTP driver runs one at a time). */
+export const SCHEMA_STATEMENTS = SCHEMA.split(/;\s*$/m)
+  .map((s) => s.trim())
+  .filter(Boolean)
