@@ -1,0 +1,132 @@
+# ⚽ Football Team Balancer
+
+A full-stack web app for a weekly football group. It splits whoever showed up
+into **3 fair teams**, based on ratings the players give each other
+anonymously. The result goes straight to the group's WhatsApp.
+
+> **Live demo:** coming soon
+
+<p>
+  <img src="docs/screenshots/teams.png" alt="Balanced teams with totals 16.57 / 16.58 / 16.57 and a WhatsApp export" width="560">
+  &nbsp;
+  <img src="docs/screenshots/rate-mobile.png" alt="Rating other players 1–5 on a phone" width="230">
+</p>
+
+## Why
+
+Picking teams by hand every week is slow and ends in arguments ("their team is
+stacked"). The group already rates each player as the average of everyone's
+opinion, but those ratings lived outside the app and had to be typed in again
+every week. This app keeps the roster and ratings in one place, lets players
+update ratings themselves, and makes the split automatic and as fair as
+possible.
+
+## Features
+
+- **Fair teams in one tap.** Tick who showed up tonight (add one-off guests if
+  needed), and get 3 teams whose rating totals are as close as possible. Team
+  sizes differ by at most one.
+- **Anonymous peer ratings.** Each player rates the others 1–5. Everyone sees
+  only averages, never who voted what.
+- **No passwords.** One link goes to the WhatsApp group. Each player picks their
+  name once and gets a private personal link.
+- **Imports the existing ratings.** Paste the current ratings and they act as a
+  starting point that new votes gradually refine.
+- **Admin tools.** Add or import players, edit starting ratings, deactivate
+  people who left, and undo a name someone claimed by mistake.
+- **Quick mode.** Balance a one-off game with no group and nothing saved.
+- Hebrew, right-to-left, built for phones.
+
+## How it works
+
+### Balancing
+Splitting players into equal-size teams with equal totals is a variant of the
+**number partitioning problem**, which is NP-hard. The app solves it in three
+stages:
+
+1. **Greedy:** strongest player first, always to the currently weakest team.
+2. **Local search:** swap players between teams while it improves the balance.
+3. **Exact search (branch & bound):** proves the best possible split, with
+   pruning that makes it fast in practice.
+
+Benchmarked on 300 random rosters per format
+([full results](docs/benchmarks.md)):
+
+| 21 players (7×7) | Greedy | + Swaps | Exact |
+|---|---|---|---|
+| Average gap between strongest and weakest team | 0.44 | 0.03 | **0.01** (proven optimal) |
+| Average time | 0.01 ms | 0.05 ms | 6 ms |
+
+The design, the optimization steps (687 ms → 6 ms) and the trade-offs are in
+[docs/balancing-algorithm.md](docs/balancing-algorithm.md).
+
+### Ratings
+`rating = (imported rating × 5 + sum of votes) / (5 + number of votes)`
+
+The imported rating counts as 5 votes, so one early vote can't swing it, while
+the group's opinion takes over as votes accumulate.
+
+### Architecture
+
+```mermaid
+flowchart LR
+  B["Browser (React)<br/>screens + balancing"] -- "JSON over HTTPS" --> F["API (Hono)<br/>Vercel serverless"]
+  F -- SQL --> D[("PostgreSQL (Neon)<br/>groups · players · votes")]
+```
+
+- Balancing runs in the browser; the API stores the roster and ratings.
+- Data rules live in the database itself. For example, a vote can't link
+  players from different groups, and nobody can rate themselves.
+- Links act as keys. Only hashes of the secret tokens are stored, and the
+  tokens never appear in server logs.
+
+More detail, including the data model and trade-offs, is in
+[docs/architecture.md](docs/architecture.md).
+
+## Tech stack
+
+**Frontend:** React 18, Vite · **Backend:** Node.js, Hono, Vercel serverless functions · **Database:** PostgreSQL (Neon in production, PGlite locally) · **Testing:** Vitest, fast-check
+
+## Running locally
+
+Requires Node.js 20+. No accounts or database setup needed.
+
+```bash
+npm install
+npm run dev        # app + API + embedded Postgres at http://localhost:5173
+```
+
+Local data is saved in `.data/` and kept between runs.
+
+```bash
+npm test           # unit, property-based and API tests
+npm run bench      # balancing benchmark
+npm run build      # production build
+```
+
+## Testing
+
+- **Balancing:** property-based tests on random rosters check that every
+  player is placed exactly once, team sizes differ by at most 1, and each stage
+  is never worse than the one before. The exact solver is checked against a
+  brute-force search.
+- **API:** 20 tests run against a real Postgres instance (in memory). They cover
+  permissions, vote privacy, isolation between groups, claiming names, the
+  database's own rules, and the rating formula.
+
+## Project structure
+
+```
+src/            React app, balancing algorithm, rating formula
+  pages/        home, quick mode, group page (teams / rate / manage tabs)
+server/         API routes, database schema, database adapters
+api/            Vercel serverless entry point
+scripts/        benchmark, production database setup
+docs/           architecture, algorithm notes, benchmark results
+```
+
+## Roadmap
+
+- [ ] Deploy (Vercel + Neon) and roll out to the group
+- [ ] CI: run tests on every push
+- [ ] Match stats: scorers, assists, leaderboard
