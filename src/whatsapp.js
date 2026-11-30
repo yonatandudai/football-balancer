@@ -1,7 +1,7 @@
 const TEAM_EXPORT_LABELS = [
-  { color: 'ירוק', emoji: '🔵' },
+  { color: 'ירוק', emoji: '🟢' },
   { color: 'כחול', emoji: '🔵' },
-  { color: 'אדום', emoji: '🟠' },
+  { color: 'אדום', emoji: '🔴' },
 ]
 
 export function buildWhatsAppMessage(teams, gameTime) {
