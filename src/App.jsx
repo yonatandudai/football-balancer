@@ -11,7 +11,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>⚽ מאזן קבוצות כדורגל</h1>
+        <h1>מחולל הכוחות ⚽</h1>
         <p className="subtitle">
           בנו קבוצות הוגנות על ידי חלוקת השחקנים ל-{NUM_TEAMS} קבוצות מאוזנות לפי דירוג.
         </p>
