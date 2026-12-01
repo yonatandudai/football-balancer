@@ -11,7 +11,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>מחולל הכוחות ⚽</h1>
-        <p className="subtitle">בנו כוחות מאוזנים לכדורגל שלכם המבוססים על דירוגי השחקנים.</p>
+        <p className="subtitle">בנו כוחות מאוזנים לכדורגל שלכם, על בסיס דירוגי השחקנים.</p>
       </header>
       {slug ? <GroupPage key={slug} slug={slug} /> : <Home />}
     </div>
