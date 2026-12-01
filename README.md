@@ -1,5 +1,7 @@
 # ⚽ Football Team Balancer
 
+[![CI](https://github.com/yonatandudai/football-balancer/actions/workflows/ci.yml/badge.svg)](https://github.com/yonatandudai/football-balancer/actions/workflows/ci.yml)
+
 A full-stack web app for a weekly football group. It splits whoever showed up
 into **3 fair teams**, based on ratings the players give each other
 anonymously. The result goes straight to the group's WhatsApp.
@@ -129,5 +131,5 @@ docs/           architecture, algorithm notes, benchmark results
 
 - [x] Deploy: Vercel (Frankfurt) + Neon Postgres (Frankfurt), schema migrated on every deploy
 - [ ] Roll out to the group
-- [ ] CI: run tests on every push
+- [x] CI: tests + build on every push and pull request (GitHub Actions)
 - [ ] Match stats: scorers, assists, leaderboard
