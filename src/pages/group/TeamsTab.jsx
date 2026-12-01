@@ -87,7 +87,7 @@ export default function TeamsTab({ players }) {
 
       <form className="guest-row" onSubmit={addGuest}>
         <input type="text" placeholder="אורח חד-פעמי" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
-        <input type="number" min="1" max="5" step="0.5" value={guestRating} onChange={(e) => setGuestRating(e.target.value)} aria-label="דירוג אורח" />
+        <input type="number" min="1" max="5" step="0.01" value={guestRating} onChange={(e) => setGuestRating(e.target.value)} aria-label="דירוג אורח" />
         <button className="secondary-btn small">הוספה</button>
       </form>
 
