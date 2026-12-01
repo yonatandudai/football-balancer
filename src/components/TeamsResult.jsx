@@ -7,6 +7,8 @@ export default function TeamsResult({ teams, children }) {
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const message = buildWhatsAppMessage(teams, gameTime)
+  // Group teams for non-admins come without ratings or totals.
+  const showRatings = teams.every((t) => t.sum != null)
 
   async function exportToWhatsApp() {
     if (await copyToClipboard(message)) {
@@ -28,18 +30,18 @@ export default function TeamsResult({ teams, children }) {
               {team.players.map((p) => (
                 <li key={p.id}>
                   <span>{p.name}</span>
-                  <span className="ranking-pill">{p.ranking}</span>
+                  {showRatings && <span className="ranking-pill">{p.ranking}</span>}
                 </li>
               ))}
             </ul>
             <div className="team-footer">
               <span>{team.players.length} שחקנים</span>
-              <span>סה"כ: {team.sum}</span>
+              {showRatings && <span>סה"כ: {team.sum}</span>}
             </div>
           </div>
         ))}
       </div>
-      <p className="hint">הפרש בין הקבוצה החזקה לחלשה: {spread(teams).toFixed(2)}</p>
+      {showRatings && <p className="hint">הפרש בין הקבוצה החזקה לחלשה: {spread(teams).toFixed(2)}</p>}
 
       <div className="export-section">
         <div className="export-time-row">

@@ -1,7 +1,7 @@
 // The original one-off flow: pick a format, type names + ratings, get teams.
 // Nothing is saved.
 import { useState } from 'react'
-import { balanceTeams } from '../balance.js'
+import { balanceTeams, shuffleTeams } from '../balance.js'
 import { NUM_TEAMS } from '../constants.js'
 import TeamsResult from '../components/TeamsResult.jsx'
 
@@ -58,7 +58,7 @@ export default function QuickBalancer() {
       return
     }
     setError('')
-    setTeams(balanceTeams(players.map((p) => ({ ...p, ranking: Number(p.ranking) })), NUM_TEAMS))
+    setTeams(shuffleTeams(balanceTeams(players.map((p) => ({ ...p, ranking: Number(p.ranking) })), NUM_TEAMS)))
     setStage('results')
   }
 

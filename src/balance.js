@@ -237,6 +237,23 @@ export function exactAssign(players, numTeams, options = {}) {
 }
 
 /**
+ * Random order of teams and of players inside each team. Every strategy above
+ * builds teams strongest-first, so the raw order would leak who is rated
+ * higher. Totals are unchanged.
+ */
+export function shuffleTeams(teams, random = Math.random) {
+  const shuffle = (list) => {
+    const a = [...list]
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1))
+      ;[a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  return shuffle(teams).map((t) => ({ ...t, players: shuffle(t.players) }))
+}
+
+/**
  * Public entry point used by the UI: best split we can find within budget.
  * Returns [{ players, sum }] — same shape as every strategy above.
  */

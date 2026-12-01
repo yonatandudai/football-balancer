@@ -5,12 +5,12 @@ flowchart LR
   subgraph Phone["Player's phone (React SPA)"]
     UI[Teams / Rate / Manage tabs]
     LS[(localStorage<br/>admin + player tokens)]
-    BAL[balance.js<br/>greedy → swaps → B&B]
   end
 
   subgraph Vercel
     CDN[Static hosting<br/>index.html + assets]
     FN[Serverless function<br/>api/index.js → Hono app]
+    BAL[balance.js<br/>greedy → swaps → B&B]
   end
 
   DB[(Neon Postgres<br/>groups · players · votes)]
@@ -19,12 +19,20 @@ flowchart LR
   UI -- "JSON + X-Admin-Token / X-Player-Token" --> FN
   FN -- "SQL over HTTPS<br/>(1 statement per request)" --> DB
   UI <--> LS
-  UI --> BAL
+  FN --> BAL
 ```
 
-- **Team balancing runs in the browser.** The server only supplies the roster
-  and ratings. That means no server CPU cost, generation works instantly, and
-  the API stays small.
+- **Group teams are balanced on the server** (`POST /groups/:slug/teams`).
+  Ratings are only ever sent to the admin; players send the ids of who showed
+  up and get back names, with no ratings or team totals. The first version
+  balanced in the browser, which meant every player's browser received every
+  rating: hidden in the UI, but one look at devtools away. Moving it costs
+  ~6 ms of server CPU per request.
+- Teams come back in **random order** (team order and player order inside each
+  team). Every stage of the algorithm builds teams strongest-first, so the raw
+  order would hint at who is rated higher.
+- **Quick mode** (no group, ratings typed by the user) still balances in the
+  browser, since there's nothing to hide.
 - **Locally**, the same Hono app is mounted inside the Vite dev server and
   backed by PGlite (Postgres compiled to WASM), so `npm run dev` runs the full
   stack with no accounts. Tests use the same in-memory database.
@@ -67,8 +75,8 @@ with no baseline gets the plain mean, or 3 if they have no votes.
 
 | Link | Grants | Stored server-side as |
 |---|---|---|
-| `/g/<slug>` (sent to the WhatsApp group) | view roster, claim an unclaimed name | slug (48 random bits) |
-| `/g/<slug>#admin=<token>` | manage roster, reset claims | SHA-256 of 192-bit token |
+| `/g/<slug>` (sent to the WhatsApp group) | view names, make teams, claim an unclaimed name | slug (48 random bits) |
+| `/g/<slug>#admin=<token>` | see ratings, manage roster, reset claims | SHA-256 of 192-bit token |
 | `/g/<slug>#me=<token>` (personal) | rate others as that player | SHA-256 of 192-bit token |
 
 - Tokens live in the URL **fragment**, which browsers never send to servers, so
@@ -90,15 +98,16 @@ with no baseline gets the plain mean, or 3 if they have no votes.
 | Neon HTTP driver | Stateless serverless functions; no connection pool to exhaust | No interactive transactions, so every multi-row write is a single CTE statement (create group + import roster; delete + upsert votes) |
 | Integrity in the DB (composite FKs, CHECKs, unique index on `lower(name)`) | Holds even if the API has a bug; tests assert the DB rejects bad rows directly | Error mapping in the API (e.g. `23505` → 409) |
 | Link-based identity instead of accounts | Zero friction for a WhatsApp group of friends | One person *could* claim a second free name from another browser. Mitigated by admin reset; real accounts (OAuth) would fix it |
-| Averages only, never individual votes | Avoids social drama; the API never returns other people's votes | With very few votes, the average can still hint at a single vote. Could hide averages until N ≥ 3 |
+| Nobody sees individual votes; only the admin sees averages | Avoids social drama; the API never returns other people's votes, and returns ratings only with the admin token | Who gets paired with whom still leaks a little (e.g. adding a guest with a chosen rating and watching where they land). Inherent to any balancer players can run; rate limiting would make probing slower |
 | Balance on team **totals** | Matches the group's mental model | With uneven sizes (4/3/3) equal totals means the 4-player team has a weaker average. Open question: equalize totals or averages? |
 | Idempotent `CREATE … IF NOT EXISTS` schema | Simple for v1 | Needs real versioned migrations before the schema changes |
 | No rate limiting yet | Small private groups | Add per-IP limits on claim / create before wider use |
 
 ## Testing
 - `src/balance.test.js`: property-based invariants plus a brute-force oracle.
-- `server/app.test.js`: 20 API tests against real Postgres (PGlite in memory),
-  covering auth boundaries, privacy, cross-group isolation, claim races, DB
+- `server/app.test.js`: 25 API tests against real Postgres (PGlite in memory),
+  covering auth boundaries, privacy (non-admins never receive a rating),
+  server-side team making, cross-group isolation, claim races, DB
   constraints and the rating formula. Caveat: PGlite runs queries one at a time,
   so the concurrent-claim test checks the logic, not true parallelism.
 - `src/importParser.test.js`: roster paste formats.

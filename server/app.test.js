@@ -50,17 +50,27 @@ describe('blendedRating', () => {
 
 describe('groups', () => {
   it('creates a group with an imported roster', async () => {
-    const { slug } = await newGroup()
-    const { body } = await call('GET', `/groups/${slug}`)
+    const { slug, admin } = await newGroup()
+    const { body } = await call('GET', `/groups/${slug}`, { admin })
     expect(body.group.name).toBe('Tuesday')
-    expect(body.isAdmin).toBe(false)
     expect(body.players.map((p) => [p.name, p.rating])).toEqual([
       ['Avi', 2.5],
       ['Dani', 4],
       ['Moshe', 3],
     ])
-    // Non-admins don't see baselines or inactive flags.
-    expect(body.players[0]).not.toHaveProperty('baseline')
+  })
+
+  it('non-admins get names only, never ratings', async () => {
+    const { slug, id } = await newGroup()
+    const player = await claim(slug, id.Dani)
+    for (const auth of [{}, { player }]) {
+      const { body } = await call('GET', `/groups/${slug}`, auth)
+      expect(body.isAdmin).toBe(false)
+      expect(body.players.map((p) => p.name)).toEqual(['Avi', 'Dani', 'Moshe'])
+      for (const p of body.players) {
+        expect(Object.keys(p).sort()).toEqual(['claimed', 'id', 'name'])
+      }
+    }
   })
 
   it('rejects bad input', async () => {
@@ -161,19 +171,20 @@ describe('claiming a name', () => {
 
 describe('voting', () => {
   it('blends votes into the rating and keeps them private', async () => {
-    const { slug, id } = await newGroup()
+    const { slug, admin, id } = await newGroup()
     const dani = await claim(slug, id.Dani)
     const avi = await claim(slug, id.Avi)
 
     await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 5, [id.Avi]: 1 } } })
     await call('PUT', `/groups/${slug}/votes`, { player: avi, body: { votes: { [id.Moshe]: 4 } } })
 
-    const anon = (await call('GET', `/groups/${slug}`)).body
-    const moshe = anon.players.find((p) => p.name === 'Moshe')
+    const adminView = (await call('GET', `/groups/${slug}`, { admin })).body
+    const moshe = adminView.players.find((p) => p.name === 'Moshe')
     expect(moshe).toMatchObject({ rating: 4.5, voteCount: 2 }) // no baseline → plain mean
-    const aviRow = anon.players.find((p) => p.name === 'Avi')
+    const aviRow = adminView.players.find((p) => p.name === 'Avi')
     expect(aviRow.rating).toBe(Math.round(((2.5 * 5 + 1) / 6) * 100) / 100) // baseline 2.5 ×5 + one vote
-    expect(JSON.stringify(anon)).not.toMatch(/"votes"/)
+    // Not even the admin sees individual votes.
+    expect(JSON.stringify(adminView)).not.toMatch(/"votes"/)
 
     // Each player sees only their own votes.
     const mine = (await call('GET', `/groups/${slug}`, { player: avi })).body.me.votes
@@ -209,7 +220,8 @@ describe('voting', () => {
     const dani = await claim(a.slug, a.id.Dani)
     const res = await call('PUT', `/groups/${a.slug}/votes`, { player: dani, body: { votes: { [b.id.Moshe]: 5 } } })
     expect(res.status).toBe(200)
-    expect((await call('GET', `/groups/${b.slug}`)).body.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
+    const bView = (await call('GET', `/groups/${b.slug}`, { admin: b.admin })).body
+    expect(bView.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
   })
 
   it('the database itself rejects cross-group and self votes', async () => {
@@ -229,7 +241,7 @@ describe('voting', () => {
     const dani = await claim(slug, id.Dani)
     await call('PUT', `/groups/${slug}/votes`, { player: dani, body: { votes: { [id.Moshe]: 5 } } })
     await call('PATCH', `/groups/${slug}/players/${id.Dani}`, { admin, body: { active: false } })
-    const moshe = (await call('GET', `/groups/${slug}`)).body.players.find((p) => p.name === 'Moshe')
+    const moshe = (await call('GET', `/groups/${slug}`, { admin })).body.players.find((p) => p.name === 'Moshe')
     expect(moshe).toMatchObject({ rating: 3, voteCount: 0 })
   })
 
@@ -241,7 +253,58 @@ describe('voting', () => {
     expect((await call('DELETE', `/groups/${slug}/players/${id.Dani}/claim`, { admin })).status).toBe(200)
     const after = (await call('GET', `/groups/${slug}`, { player: dani })).body
     expect(after.me).toBeNull() // old link no longer works
-    expect(after.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
+    const adminView = (await call('GET', `/groups/${slug}`, { admin })).body
+    expect(adminView.players.find((p) => p.name === 'Moshe').voteCount).toBe(0)
     await claim(slug, id.Dani) // name is free again
+  })
+})
+
+describe('making teams', () => {
+  const sixPlayers = [
+    { name: 'A', rating: 5 },
+    { name: 'B', rating: 4.5 },
+    { name: 'C', rating: 3 },
+    { name: 'D', rating: 2.5 },
+    { name: 'E', rating: 1.5 },
+    { name: 'F', rating: 1 },
+  ]
+  const teamsCall = (slug, body, auth = {}) => call('POST', `/groups/${slug}/teams`, { ...auth, body })
+
+  it('balances on the server and returns names only to non-admins', async () => {
+    const { slug, id } = await newGroup(sixPlayers)
+    const res = await teamsCall(slug, { playerIds: Object.values(id) })
+    expect(res.status).toBe(200)
+    expect(res.body.teams).toHaveLength(3)
+    expect(res.body.teams.flatMap((t) => t.players.map((p) => p.name)).sort()).toEqual(['A', 'B', 'C', 'D', 'E', 'F'])
+    expect(JSON.stringify(res.body)).not.toMatch(/ranking|sum|rating/)
+  })
+
+  it('gives the admin ratings and balanced totals', async () => {
+    const { slug, admin, id } = await newGroup(sixPlayers)
+    const res = await teamsCall(slug, { playerIds: Object.values(id) }, { admin })
+    expect(res.body.teams.map((t) => t.sum).sort()).toEqual([5.5, 6, 6]) // A+F, B+E, C+D: best possible spread is 0.5
+    expect(res.body.teams[0].players[0]).toHaveProperty('ranking')
+  })
+
+  it('includes guests with the rating the caller gave them', async () => {
+    const { slug, admin, id } = await newGroup()
+    const res = await teamsCall(slug, { playerIds: [id.Dani, id.Avi], guests: [{ name: 'Guest', rating: 3.75 }] }, { admin })
+    expect(res.status).toBe(200)
+    const guest = res.body.teams.flatMap((t) => t.players).find((p) => p.name === 'Guest')
+    expect(guest.ranking).toBe(3.75)
+  })
+
+  it('rejects bad input', async () => {
+    const { slug, admin, id } = await newGroup()
+    const other = await newGroup()
+    expect((await teamsCall(slug, { playerIds: [id.Dani, id.Avi] })).body.error).toBe('invalid_players') // < 3
+    expect((await teamsCall(slug, { playerIds: [id.Dani, id.Dani, id.Avi] })).body.error).toBe('invalid_players')
+    expect((await teamsCall(slug, { playerIds: [id.Dani, id.Avi, other.id.Moshe] })).body.error).toBe('player_not_found')
+    expect((await teamsCall(slug, { playerIds: [id.Dani, id.Avi], guests: [{ name: 'G', rating: 7 }] })).body.error).toBe('invalid_rating')
+    expect((await teamsCall(slug, { playerIds: [id.Dani, id.Avi], guests: [{ name: 'G' }] })).body.error).toBe('invalid_rating')
+
+    await call('PATCH', `/groups/${slug}/players/${id.Moshe}`, { admin, body: { active: false } })
+    const inactive = await teamsCall(slug, { playerIds: [id.Dani, id.Avi, id.Moshe] })
+    expect(inactive.body.error).toBe('player_not_found')
   })
 })

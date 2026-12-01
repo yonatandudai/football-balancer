@@ -12,10 +12,14 @@
 // protects low-entropy passwords, these aren't.)
 //
 // Privacy: individual votes are never returned, except a player's own votes
-// to that player.
+// to that player. Ratings (the averages) are returned only to the admin;
+// everyone else gets names, and teams are balanced here on the server so the
+// ratings never reach their browser.
 import { Hono } from 'hono'
 import { createHash, randomBytes } from 'node:crypto'
 import { blendedRating, MAX_VOTE, MIN_VOTE } from '../src/rating.js'
+import { balanceTeams, shuffleTeams } from '../src/balance.js'
+import { NUM_TEAMS } from '../src/constants.js'
 
 const MAX_PLAYERS_PER_REQUEST = 80
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -139,9 +143,8 @@ export function createApp({ db }) {
     return c.json({ slug, adminToken }, 201)
   })
 
-  // Roster with blended ratings. Votes from deactivated players don't count.
-  app.get('/groups/:slug', async (c) => {
-    const ctx = await context(c)
+  /** Every player in the group with their blended rating. Votes from deactivated players don't count. */
+  async function ratedPlayers(group) {
     const rows = await db.query(
       `SELECT p.id, p.name, p.baseline_units, p.active,
               p.claim_token_hash IS NOT NULL AS claimed,
@@ -153,25 +156,37 @@ export function createApp({ db }) {
        WHERE p.group_id = $1
        GROUP BY p.id
        ORDER BY lower(p.name)`,
-      [ctx.group.id]
+      [group.id]
     )
+    return rows.map((p) => {
+      const baseline = p.baseline_units == null ? null : p.baseline_units / 100
+      return {
+        ...p,
+        baseline,
+        rating: blendedRating({
+          baseline,
+          voteSum: p.vote_sum,
+          voteCount: p.vote_count,
+          baselineWeight: group.baseline_weight,
+        }),
+      }
+    })
+  }
 
-    const players = rows
+  // Roster. Ratings only for the admin.
+  app.get('/groups/:slug', async (c) => {
+    const ctx = await context(c)
+    const players = (await ratedPlayers(ctx.group))
       .filter((p) => p.active || ctx.isAdmin)
       .map((p) => ({
         id: p.id,
         name: p.name,
-        rating: blendedRating({
-          baseline: p.baseline_units == null ? null : p.baseline_units / 100,
-          voteSum: p.vote_sum,
-          voteCount: p.vote_count,
-          baselineWeight: ctx.group.baseline_weight,
-        }),
-        voteCount: p.vote_count,
         claimed: p.claimed,
         ...(ctx.isAdmin && {
+          rating: p.rating,
+          voteCount: p.vote_count,
           active: p.active,
-          baseline: p.baseline_units == null ? null : p.baseline_units / 100,
+          baseline: p.baseline,
         }),
       }))
 
@@ -190,6 +205,41 @@ export function createApp({ db }) {
       isAdmin: ctx.isAdmin,
       me,
       players,
+    })
+  })
+
+  // Balance tonight's players: { playerIds: [...], guests: [{ name, rating }] }.
+  // Runs here rather than in the browser so non-admins never receive ratings.
+  // Teams come back in random order (shuffleTeams); non-admins get names only,
+  // no per-player ratings or team totals (with 3 players, totals = ratings).
+  app.post('/groups/:slug/teams', async (c) => {
+    const ctx = await context(c)
+    const body = await readJson(c)
+    const ids = body?.playerIds ?? []
+    const guests = body?.guests ?? []
+    if (!Array.isArray(ids) || !Array.isArray(guests)) fail(400, 'invalid_players')
+    const total = ids.length + guests.length
+    if (total < NUM_TEAMS || total > MAX_PLAYERS_PER_REQUEST) fail(400, 'invalid_players')
+
+    const roster = new Map((await ratedPlayers(ctx.group)).filter((p) => p.active).map((p) => [p.id, p]))
+    if (new Set(ids).size !== ids.length) fail(400, 'invalid_players')
+    const pool = ids.map((id) => {
+      const p = typeof id === 'string' && roster.get(id)
+      if (!p) fail(400, 'player_not_found', String(id))
+      return { id: p.id, name: p.name, ranking: p.rating }
+    })
+    guests.forEach((g, i) => {
+      const rating = baselineUnits(g?.rating)
+      if (rating == null) fail(400, 'invalid_rating')
+      pool.push({ id: `guest-${i}`, name: cleanName(g?.name, 60), ranking: rating / 100 })
+    })
+
+    const teams = shuffleTeams(balanceTeams(pool, NUM_TEAMS))
+    return c.json({
+      teams: teams.map((t) => ({
+        players: t.players.map((p) => ({ id: p.id, name: p.name, ...(ctx.isAdmin && { ranking: p.ranking }) })),
+        ...(ctx.isAdmin && { sum: t.sum }),
+      })),
     })
   })
 

@@ -1,21 +1,22 @@
-// Pick who showed up tonight (plus one-off guests), then balance.
+// Pick who showed up tonight (plus one-off guests), then balance. Balancing
+// runs on the server: non-admins never receive anyone's rating.
 import { useState } from 'react'
-import { balanceTeams, teamCapacities } from '../../balance.js'
+import { teamCapacities } from '../../balance.js'
+import { api, errorMessage } from '../../api.js'
 import { NUM_TEAMS } from '../../constants.js'
 import TeamsResult from '../../components/TeamsResult.jsx'
 
-export default function TeamsTab({ players }) {
+export default function TeamsTab({ slug, players }) {
   const [selected, setSelected] = useState(() => new Set())
   const [guests, setGuests] = useState([])
   const [guestName, setGuestName] = useState('')
   const [guestRating, setGuestRating] = useState('3')
   const [teams, setTeams] = useState(null)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const pool = [
-    ...players.filter((p) => selected.has(p.id)).map((p) => ({ id: p.id, name: p.name, ranking: p.rating })),
-    ...guests,
-  ]
+  const chosen = players.filter((p) => selected.has(p.id))
+  const poolSize = chosen.length + guests.length
 
   function toggle(id) {
     setSelected((prev) => {
@@ -32,9 +33,26 @@ export default function TeamsTab({ players }) {
     const rating = Number(guestRating)
     if (!name) return setError('תנו שם לאורח.')
     if (!(rating >= 1 && rating <= 5)) return setError('דירוג אורח בין 1 ל-5.')
-    setGuests((g) => [...g, { id: `guest-${Date.now()}`, name: `${name} (אורח)`, ranking: rating }])
+    setGuests((g) => [...g, { key: `guest-${Date.now()}`, name: `${name} (אורח)`, rating }])
     setGuestName('')
     setError('')
+  }
+
+  async function generate() {
+    setBusy(true)
+    setError('')
+    try {
+      const res = await api.makeTeams(
+        slug,
+        chosen.map((p) => p.id),
+        guests.map(({ name, rating }) => ({ name, rating }))
+      )
+      setTeams(res.teams)
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (teams) {
@@ -50,11 +68,11 @@ export default function TeamsTab({ players }) {
     )
   }
 
-  const caps = teamCapacities(pool.length, NUM_TEAMS).filter((c) => c > 0)
+  const caps = teamCapacities(poolSize, NUM_TEAMS).filter((c) => c > 0)
 
   return (
     <section className="card stack">
-      <h2>מי הגיע היום?</h2>
+      <h2>מי מגיע היום?</h2>
       <div className="row-actions">
         <button className="secondary-btn small" onClick={() => setSelected(new Set(players.map((p) => p.id)))}>
           בחירת כולם
@@ -71,16 +89,14 @@ export default function TeamsTab({ players }) {
           <label key={p.id} className={`check-item ${selected.has(p.id) ? 'on' : ''}`}>
             <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
             <span className="check-name">{p.name}</span>
-            <span className="ranking-pill">{p.rating}</span>
           </label>
         ))}
         {guests.map((g) => (
-          <div key={g.id} className="check-item on">
-            <button className="icon-btn" aria-label={`הסרת ${g.name}`} onClick={() => setGuests((all) => all.filter((x) => x.id !== g.id))}>
+          <div key={g.key} className="check-item on">
+            <button className="icon-btn" aria-label={`הסרת ${g.name}`} onClick={() => setGuests((all) => all.filter((x) => x.key !== g.key))}>
               ✕
             </button>
             <span className="check-name">{g.name}</span>
-            <span className="ranking-pill">{g.ranking}</span>
           </div>
         ))}
       </div>
@@ -92,15 +108,11 @@ export default function TeamsTab({ players }) {
       </form>
 
       <p className="hint">
-        נבחרו {pool.length} שחקנים{pool.length >= NUM_TEAMS && ` → ${NUM_TEAMS} קבוצות של ${caps.join(' / ')}`}
+        נבחרו {poolSize} שחקנים{poolSize >= NUM_TEAMS && ` → ${NUM_TEAMS} קבוצות של ${caps.join(' / ')}`}
       </p>
       {error && <p className="error">{error}</p>}
-      <button
-        className="primary-btn"
-        disabled={pool.length < NUM_TEAMS}
-        onClick={() => setTeams(balanceTeams(pool, NUM_TEAMS))}
-      >
-        יצירת קבוצות
+      <button className="primary-btn" disabled={poolSize < NUM_TEAMS || busy} onClick={generate}>
+        {busy ? 'מחלק…' : 'יצירת קבוצות'}
       </button>
     </section>
   )

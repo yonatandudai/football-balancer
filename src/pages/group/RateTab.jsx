@@ -1,4 +1,5 @@
-// Claim your name once, then rate everyone else 1–5. Only averages are public.
+// Claim your name once, then rate everyone else 1–5. Only the admin sees
+// averages; nobody sees individual votes.
 import { useState } from 'react'
 import { api, errorMessage, links, tokens } from '../../api.js'
 import { MAX_VOTE, MIN_VOTE } from '../../rating.js'
@@ -93,7 +94,7 @@ function VoteView({ slug, me, players, justClaimed, onSaved }) {
       )}
 
       <p className="hint">
-        הדירוגים שלכם אנונימיים: אף אחד לא רואה מי דירג מה, רק את הממוצע. לחיצה נוספת על אותו מספר מבטלת את
+        הדירוגים שלכם אנונימיים: אף אחד לא רואה מי דירג מה, והדירוגים משמשים רק לחלוקת הכוחות. לחיצה נוספת על אותו מספר מבטלת את
         הדירוג. דירגתם {ratedCount} מתוך {others.length}.
       </p>
 

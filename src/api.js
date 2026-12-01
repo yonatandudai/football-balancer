@@ -113,4 +113,5 @@ export const api = {
   claim: (slug, id) => request('POST', `${g(slug)}/players/${id}/claim`, { slug }),
   resetClaim: (slug, id) => request('DELETE', `${g(slug)}/players/${id}/claim`, { slug }),
   saveVotes: (slug, votes) => request('PUT', `${g(slug)}/votes`, { slug, body: { votes } }),
+  makeTeams: (slug, playerIds, guests) => request('POST', `${g(slug)}/teams`, { slug, body: { playerIds, guests } }),
 }

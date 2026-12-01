@@ -5,9 +5,28 @@ import {
   exactAssign,
   greedyAssign,
   improveBySwaps,
+  shuffleTeams,
   spread,
   teamCapacities,
 } from './balance.js'
+
+describe('shuffleTeams', () => {
+  it('keeps every team intact but loses the strongest-first order', () => {
+    const teams = balanceTeams(roster([5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1]), 3)
+    let seed = 1
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    let reordered = false
+    for (let run = 0; run < 20; run++) {
+      const shuffled = shuffleTeams(teams, random)
+      const key = (t) => t.players.map((p) => p.id).sort().join()
+      expect(shuffled.map(key).sort()).toEqual(teams.map(key).sort())
+      expect(shuffled.map((t) => t.sum).sort()).toEqual(teams.map((t) => t.sum).sort())
+      const sortedDesc = shuffled.every((t) => t.players.every((p, i) => i === 0 || t.players[i - 1].ranking >= p.ranking))
+      if (!sortedDesc) reordered = true
+    }
+    expect(reordered).toBe(true)
+  })
+})
 
 const roster = (rankings) =>
   rankings.map((ranking, i) => ({ id: `p${i}`, name: `P${i}`, ranking }))

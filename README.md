@@ -28,8 +28,9 @@ possible.
 - **Fair teams in one tap.** Tick who showed up tonight (add one-off guests if
   needed), and get 3 teams whose rating totals are as close as possible. Team
   sizes differ by at most one.
-- **Anonymous peer ratings.** Each player rates the others 1–5. Everyone sees
-  only averages, never who voted what.
+- **Anonymous peer ratings.** Each player rates the others 1–5. Nobody sees who
+  voted what, and only the admin sees the averages. Players just pick who
+  showed up; teams come back in random order with no ratings attached.
 - **No passwords.** One link goes to the WhatsApp group. Each player picks their
   name once and gets a private personal link.
 - **Imports the existing ratings.** Paste the current ratings and they act as a
@@ -76,7 +77,7 @@ flowchart LR
   F -- SQL --> D[("PostgreSQL (Neon)<br/>groups · players · votes")]
 ```
 
-- Balancing runs in the browser; the API stores the roster and ratings.
+- Balancing runs on the server, so ratings never reach a non-admin's browser.
 - Data rules live in the database itself. For example, a vote can't link
   players from different groups, and nobody can rate themselves.
 - Links act as keys. Only hashes of the secret tokens are stored, and the
@@ -112,8 +113,8 @@ npm run build      # production build
   player is placed exactly once, team sizes differ by at most 1, and each stage
   is never worse than the one before. The exact solver is checked against a
   brute-force search.
-- **API:** 20 tests run against a real Postgres instance (in memory). They cover
-  permissions, vote privacy, isolation between groups, claiming names, the
+- **API:** 25 tests run against a real Postgres instance (in memory). They cover
+  permissions, rating and vote privacy, team making, isolation between groups, claiming names, the
   database's own rules, and the rating formula.
 
 ## Project structure
