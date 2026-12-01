@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "node scripts/benchmark.js",
-    "db:migrate": "node scripts/migrate.js"
+    "db:migrate": "node scripts/migrate.js",
+    "vercel-build": "node scripts/migrate.js && vite build"
   },
   "dependencies": {
     "@hono/node-server": "^1.14.1",

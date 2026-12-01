@@ -1,7 +1,14 @@
-// Apply the schema to the production database:
-//   DATABASE_URL=postgres://... npm run db:migrate
-import { createNeonDb } from '../server/db/neon.js'
+// Applies the (idempotent) schema to the production database.
+// Runs automatically as part of every Vercel build (see vercel.json), where
+// the Neon integration provides DATABASE_URL — so the connection string never
+// has to leave Vercel. Can also be run by hand: DATABASE_URL=... npm run db:migrate
+import { createNeonDb, databaseUrl } from '../server/db/neon.js'
 import { SCHEMA_STATEMENTS } from '../server/schema.js'
+
+if (!databaseUrl()) {
+  console.warn('⚠ No DATABASE_URL — skipping migration (the API will not work until a database is connected).')
+  process.exit(0)
+}
 
 const db = createNeonDb()
 for (const statement of SCHEMA_STATEMENTS) {

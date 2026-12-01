@@ -4,7 +4,11 @@
 // so every write the API does is a single (CTE) statement.
 import { neon } from '@neondatabase/serverless'
 
-export function createNeonDb(url = process.env.DATABASE_URL) {
+// The Vercel ↔ Neon integration sets DATABASE_URL; POSTGRES_URL is a fallback
+// some setups use instead.
+export const databaseUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL
+
+export function createNeonDb(url = databaseUrl()) {
   let sql
   return {
     query: (text, params = []) => {
