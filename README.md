@@ -4,7 +4,7 @@ A full-stack web app for a weekly football group. It splits whoever showed up
 into **3 fair teams**, based on ratings the players give each other
 anonymously. The result goes straight to the group's WhatsApp.
 
-> **Live demo:** coming soon
+> **Live app:** https://football-balancer-mauve.vercel.app
 
 <p>
   <img src="docs/screenshots/teams.png" alt="Balanced teams with totals 16.57 / 16.58 / 16.57 and a WhatsApp export" width="560">
@@ -127,6 +127,7 @@ docs/           architecture, algorithm notes, benchmark results
 
 ## Roadmap
 
-- [ ] Deploy (Vercel + Neon) and roll out to the group
+- [x] Deploy: Vercel (Frankfurt) + Neon Postgres (Frankfurt), schema migrated on every deploy
+- [ ] Roll out to the group
 - [ ] CI: run tests on every push
 - [ ] Match stats: scorers, assists, leaderboard
