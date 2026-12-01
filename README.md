@@ -9,7 +9,7 @@ anonymously. The result goes straight to the group's WhatsApp.
 > **Live app:** https://football-balancer-mauve.vercel.app
 
 <p>
-  <img src="docs/screenshots/teams.png" alt="Balanced teams with totals 16.57 / 16.58 / 16.57 and a WhatsApp export" width="560">
+  <img src="docs/screenshots/teams.png" alt="Admin view: balanced teams with totals 16.58 / 16.57 / 16.57 and a WhatsApp export (players see the same teams without ratings or totals)" width="560">
   &nbsp;
   <img src="docs/screenshots/rate-mobile.png" alt="Rating other players 1–5 on a phone" width="230">
 </p>
@@ -132,5 +132,6 @@ docs/           architecture, algorithm notes, benchmark results
 
 - [x] Deploy: Vercel (Frankfurt) + Neon Postgres (Frankfurt), schema migrated on every deploy
 - [ ] Roll out to the group
-- [x] CI: tests + build on every push and pull request (GitHub Actions)
+- [x] CI: tests + build on every push and pull request (GitHub Actions); the
+  Vercel build runs the tests too, so a failing test never reaches production
 - [ ] Match stats: scorers, assists, leaderboard
