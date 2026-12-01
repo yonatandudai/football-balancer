@@ -1,4 +1,3 @@
-import { NUM_TEAMS } from './constants.js'
 import { usePathname } from './router.js'
 import Home from './pages/Home.jsx'
 import GroupPage from './pages/group/GroupPage.jsx'
@@ -12,9 +11,7 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <h1>מחולל הכוחות ⚽</h1>
-        <p className="subtitle">
-          בנו קבוצות הוגנות על ידי חלוקת השחקנים ל-{NUM_TEAMS} קבוצות מאוזנות לפי דירוג.
-        </p>
+        <p className="subtitle">בנו כוחות מאוזנים לכדורגל שלכם המבוססים על דירוגי השחקנים.</p>
       </header>
       {slug ? <GroupPage key={slug} slug={slug} /> : <Home />}
     </div>
