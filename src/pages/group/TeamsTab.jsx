@@ -6,7 +6,7 @@ import { api, errorMessage } from '../../api.js'
 import { NUM_TEAMS } from '../../constants.js'
 import TeamsResult from '../../components/TeamsResult.jsx'
 
-export default function TeamsTab({ slug, players }) {
+export default function TeamsTab({ slug, players, variety }) {
   const [selected, setSelected] = useState(() => new Set())
   const [guests, setGuests] = useState([])
   const [guestName, setGuestName] = useState('')
@@ -63,7 +63,13 @@ export default function TeamsTab({ slug, players }) {
           <button className="secondary-btn" onClick={() => setTeams(null)}>
             → חזרה לבחירת שחקנים
           </button>
+          {variety && (
+            <button className="secondary-btn" disabled={busy} onClick={generate}>
+              {busy ? 'מחלק…' : '🔀 חלוקה אחרת'}
+            </button>
+          )}
         </TeamsResult>
+        {error && <p className="error">{error}</p>}
       </section>
     )
   }

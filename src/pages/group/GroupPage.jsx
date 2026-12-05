@@ -73,7 +73,7 @@ export default function GroupPage({ slug }) {
         ))}
       </div>
 
-      {tab === 'teams' && <TeamsTab slug={slug} players={visiblePlayers} />}
+      {tab === 'teams' && <TeamsTab slug={slug} players={visiblePlayers} variety={data.group.varietyMargin > 0} />}
       {tab === 'rate' && <RateTab slug={slug} data={data} reload={load} />}
       {tab === 'manage' && data.isAdmin && <ManageTab slug={slug} data={data} reload={load} />}
     </>

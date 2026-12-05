@@ -49,6 +49,7 @@ erDiagram
     text slug UK "in the shared link"
     text admin_token_hash
     smallint baseline_weight "default 5"
+    smallint variety_units "0 = most balanced; else margin ×100"
   }
   players {
     uuid id PK
@@ -123,7 +124,7 @@ with no baseline gets the plain mean, or 3 if they have no votes.
 
 ## Testing
 - `src/balance.test.js`: property-based invariants plus a brute-force oracle.
-- `server/app.test.js`: 30 API tests against real Postgres (PGlite in memory),
+- `server/app.test.js`: 32 API tests against real Postgres (PGlite in memory),
   covering auth boundaries, privacy (non-admins never receive a rating or a
   rule), server-side team making with rules, cross-group isolation, claim races, DB
   constraints and the rating formula. Caveat: PGlite runs queries one at a time,

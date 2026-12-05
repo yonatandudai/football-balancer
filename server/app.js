@@ -97,7 +97,7 @@ export function createApp({ db }) {
   /** Load the group by slug and work out who is calling. */
   async function context(c) {
     const [group] = await db.query(
-      'SELECT id, slug, name, admin_token_hash, baseline_weight FROM groups WHERE slug = $1',
+      'SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units FROM groups WHERE slug = $1',
       [c.req.param('slug')]
     )
     if (!group) fail(404, 'group_not_found')
@@ -216,7 +216,12 @@ export function createApp({ db }) {
     }
 
     return c.json({
-      group: { slug: ctx.group.slug, name: ctx.group.name, baselineWeight: ctx.group.baseline_weight },
+      group: {
+        slug: ctx.group.slug,
+        name: ctx.group.name,
+        baselineWeight: ctx.group.baseline_weight,
+        varietyMargin: ctx.group.variety_units / 100,
+      },
       isAdmin: ctx.isAdmin,
       me,
       players,
@@ -256,7 +261,10 @@ export function createApp({ db }) {
     const byKind = (kind) => rules.filter((r) => r.kind === kind).map((r) => r.playerIds)
     let balanced
     try {
-      balanced = balanceTeams(pool, NUM_TEAMS, { rules: { together: byKind('together'), apart: byKind('apart') } })
+      balanced = balanceTeams(pool, NUM_TEAMS, {
+        rules: { together: byKind('together'), apart: byKind('apart') },
+        margin: ctx.group.variety_units / 100,
+      })
     } catch (err) {
       if (err instanceof RulesInfeasibleError) fail(422, 'rules_infeasible')
       throw err
@@ -270,6 +278,18 @@ export function createApp({ db }) {
       })),
       ...(ctx.isAdmin && rules.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, NUM_TEAMS).teams) }),
     })
+  })
+
+  // Group settings (admin): { varietyMargin: 0–1 }. 0 = most balanced split,
+  // the same every time; > 0 = a random split within best + margin.
+  app.patch('/groups/:slug', async (c) => {
+    const ctx = await context(c)
+    requireAdmin(ctx)
+    const body = await readJson(c)
+    const units = Math.round(Number(body?.varietyMargin) * 100)
+    if (typeof body?.varietyMargin !== 'number' || !(units >= 0 && units <= 100)) fail(400, 'invalid_setting')
+    await db.query('UPDATE groups SET variety_units = $1 WHERE id = $2', [units, ctx.group.id])
+    return c.json({ ok: true })
   })
 
   // Team rules (admin): { kind: 'together' | 'apart', playerIds: [...] }.

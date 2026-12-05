@@ -79,6 +79,27 @@ showed up.
   keeps the ones that obey the rules (300 random cases, including impossible
   ones).
 
+## Variety (variedAssign, optional)
+"The best split" has a unique *score* but rarely a unique *split*: equal
+ratings swap freely, and many splits are within 0.01–0.05 of the best, which
+nobody can feel on the pitch. The exact solver is deterministic, so the same
+players got the same teams every week. Variety is an admin setting (off by
+default):
+
+1. Solve exactly (with rules) → best spread `b`.
+2. Any split with spread ≤ `b + margin` counts as fair (margin 0.05 / 0.10 / 0.20).
+3. Run the same branch & bound again, but try teams in random (Fisher–Yates)
+   order, prune on "can't get within `b + margin`", and stop at the first fair
+   leaf.
+4. If that random search runs out of its node budget, return the best split,
+   so the result is never less fair than promised.
+
+It's not a uniform sample over all fair splits (the first leaf of a random
+dive is biased), but it varies a lot in practice. Measured on 100 rosters × 5
+runs: 4–5 different splits out of 5 for 21–24 players, no fallbacks, 1–3 ms
+median, 233 ms worst. This is a hybrid of a random-shuffle approach (variety,
+no guarantee) and the exact solver (guarantee, no variety).
+
 **Why not an LLM?** This is a constrained optimization problem with an exact
 answer. The solver proves the optimum in milliseconds, is deterministic and
 testable against brute force, costs nothing per request, and keeps ratings on

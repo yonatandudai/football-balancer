@@ -199,6 +199,66 @@ function Rules({ slug, data, reload }) {
   )
 }
 
+const MARGINS = [0.05, 0.1, 0.2]
+
+function SplitStyle({ slug, data, reload }) {
+  const margin = data.group.varietyMargin
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function save(value) {
+    if (value === margin) return
+    setBusy(true)
+    try {
+      await api.updateGroup(slug, { varietyMargin: value })
+      setError('')
+      await reload()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="stack">
+      <h3>סגנון חלוקה</h3>
+      <div className="row-actions" role="group" aria-label="סגנון חלוקה">
+        <button className={`vote-btn wide ${margin === 0 ? 'active' : ''}`} aria-pressed={margin === 0} disabled={busy} onClick={() => save(0)}>
+          ⚖️ הכי מאוזן
+        </button>
+        <button
+          className={`vote-btn wide ${margin > 0 ? 'active' : ''}`}
+          aria-pressed={margin > 0}
+          disabled={busy}
+          onClick={() => save(margin > 0 ? margin : 0.1)}
+        >
+          🔀 מאוזן עם גיוון
+        </button>
+      </div>
+      {margin === 0 ? (
+        <p className="hint">החלוקה הכי מאוזנת שאפשר. אותם שחקנים יקבלו תמיד את אותן קבוצות.</p>
+      ) : (
+        <>
+          <p className="hint">
+            כל פעם חלוקה אחרת, שההפרש בה גדול לכל היותר ב-{margin.toFixed(2)} מהחלוקה הכי מאוזנת. אפשר גם ללחוץ
+            "חלוקה אחרת" אחרי שהקבוצות נוצרו.
+          </p>
+          <div className="row-actions" role="group" aria-label="מרווח גיוון">
+            <span className="muted">מרווח:</span>
+            {MARGINS.map((m) => (
+              <button key={m} className={`chip ${margin === m ? 'on' : ''}`} aria-pressed={margin === m} disabled={busy} onClick={() => save(m)}>
+                {m.toFixed(2)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
+
 export default function ManageTab({ slug, data, reload }) {
   const [error, setError] = useState('')
 
@@ -217,6 +277,8 @@ export default function ManageTab({ slug, data, reload }) {
       />
 
       <ImportPlayers slug={slug} reload={reload} />
+
+      <SplitStyle slug={slug} data={data} reload={reload} />
 
       <Rules slug={slug} data={data} reload={reload} />
 

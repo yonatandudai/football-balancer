@@ -334,6 +334,42 @@ describe('team rules', () => {
   })
 })
 
+describe('variety setting', () => {
+  const fifteen = Array.from({ length: 15 }, (_, i) => ({ name: `P${String(i).padStart(2, '0')}`, rating: 4.6 - i * 0.17 }))
+  const splitKey = (teams) =>
+    teams
+      .map((t) => t.players.map((p) => p.name).sort().join(','))
+      .sort()
+      .join(' | ')
+
+  it('is off by default: the same players always get the same split', async () => {
+    const { slug, id } = await newGroup(fifteen)
+    expect((await call('GET', `/groups/${slug}`)).body.group.varietyMargin).toBe(0)
+    const keys = new Set()
+    for (let i = 0; i < 6; i++) {
+      keys.add(splitKey((await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } })).body.teams))
+    }
+    expect(keys.size).toBe(1)
+  })
+
+  it('when the admin turns it on, splits vary but stay within the margin', async () => {
+    const { slug, admin, id } = await newGroup(fifteen)
+    expect((await call('PATCH', `/groups/${slug}`, { body: { varietyMargin: 0.1 } })).status).toBe(403)
+    expect((await call('PATCH', `/groups/${slug}`, { admin, body: { varietyMargin: 2 } })).body.error).toBe('invalid_setting')
+    expect((await call('PATCH', `/groups/${slug}`, { admin, body: { varietyMargin: 0.1 } })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`)).body.group.varietyMargin).toBe(0.1)
+
+    const keys = new Set()
+    for (let i = 0; i < 8; i++) {
+      const { teams } = (await call('POST', `/groups/${slug}/teams`, { admin, body: { playerIds: Object.values(id) } })).body
+      const sums = teams.map((t) => t.sum)
+      expect(Math.max(...sums) - Math.min(...sums)).toBeLessThanOrEqual(0.1 + 0.01) // best here is ≤ 0.01
+      keys.add(splitKey(teams))
+    }
+    expect(keys.size).toBeGreaterThan(1)
+  })
+})
+
 describe('making teams', () => {
   const sixPlayers = [
     { name: 'A', rating: 5 },

@@ -38,6 +38,9 @@ possible.
 - **Team rules.** The admin can say who must play together (friends who carpool)
   or apart (the two best players). Rules apply only to whoever showed up, and
   the admin sees how much balance they cost.
+- **Optional variety.** By default the same players always get the most
+  balanced split. The admin can switch to "balanced with variety": a different
+  split each time, never more than a chosen margin (e.g. 0.10) from the best.
 - **Admin tools.** Add or import players, edit starting ratings, deactivate
   people who left, and undo a name someone claimed by mistake.
 - **Quick mode.** Balance a one-off game with no group and nothing saved.
@@ -120,7 +123,7 @@ npm run build      # production build
   brute-force search.
 - **Rules:** the together/apart solver is checked against a brute-force search
   that tries every split, including cases where the rules are impossible.
-- **API:** 30 tests run against a real Postgres instance (in memory). They cover
+- **API:** 32 tests run against a real Postgres instance (in memory). They cover
   permissions, rating and vote privacy, team making with rules, isolation between groups, claiming names, the
   database's own rules, and the rating formula.
 

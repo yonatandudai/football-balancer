@@ -263,11 +263,47 @@ export class RulesInfeasibleError extends Error {
 }
 
 export function constrainedAssign(players, numTeams, rules = {}, options = {}) {
+  const ids = new Set(players.map((p) => p.id))
+  const applies = (g) => new Set(g.filter((id) => ids.has(id))).size >= 2
+  const anyRule = [...(rules.together ?? []), ...(rules.apart ?? [])].some(applies)
+  if (!anyRule) return exactAssign(players, numTeams, options)
+  return searchBlocks(players, numTeams, rules, options)
+}
+
+// ---------------------------------------------------------------------------
+// 5. Variety (optional, admin setting). The exact solver always returns the
+//    same split for the same players, and with ties or near-ties there are
+//    many splits nobody could tell apart on the pitch. Variety mode:
+//      1. find the best spread (exact, with rules)
+//      2. accept anything within best + margin as "fair"
+//      3. pick one at random: the same branch & bound, but it tries teams in
+//         random order (Fisher–Yates), prunes on "can't get within the
+//         margin", and stops at the first fair split
+//    If the random search runs out of budget, it falls back to the best split,
+//    so the result is never less fair than promised.
+// ---------------------------------------------------------------------------
+export function variedAssign(players, numTeams, { rules = {}, margin = 0.1, random = Math.random, nodeLimit = 200_000 } = {}) {
+  const best = constrainedAssign(players, numTeams, rules)
+  const maxUnits = Math.round(spread(best.teams) * SCALE) + Math.round(margin * SCALE)
+  const pick = searchBlocks(players, numTeams, rules, { nodeLimit, variety: { maxUnits, random } })
+  return pick ?? best
+}
+
+function shuffled(list, random) {
+  const a = [...list]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function searchBlocks(players, numTeams, rules, options) {
+  const variety = options.variety
   const index = new Map(players.map((p, i) => [p.id, i]))
   const present = (ids) => [...new Set(ids)].filter((id) => index.has(id)).map((id) => index.get(id))
   const together = (rules.together ?? []).map(present).filter((g) => g.length >= 2)
   const apart = (rules.apart ?? []).map(present).filter((g) => g.length >= 2)
-  if (together.length === 0 && apart.length === 0) return exactAssign(players, numTeams, options)
 
   const nodeLimit = options.nodeLimit ?? DEFAULT_NODE_LIMIT
   const caps = teamCapacities(players.length, numTeams)
@@ -324,7 +360,7 @@ export function constrainedAssign(players, numTeams, rules = {}, options = {}) {
   let bestAssignment = null
   let nodes = 0
   let aborted = false
-  const done = () => bestSpread <= floor || aborted
+  const done = variety ? () => bestAssignment !== null || aborted : () => bestSpread <= floor || aborted
 
   function lowerBound(idx) {
     let curMax = -Infinity
@@ -347,16 +383,17 @@ export function constrainedAssign(players, numTeams, rules = {}, options = {}) {
     }
     if (idx === blocks.length) {
       const s = Math.max(...sums) - Math.min(...sums)
-      if (s < bestSpread) {
+      if (variety ? s <= variety.maxUnits : s < bestSpread) {
         bestSpread = s
         bestAssignment = [...assignment]
       }
       return
     }
-    if (lowerBound(idx) > bestSpread - step) return
+    if (lowerBound(idx) > (variety ? variety.maxUnits : bestSpread - step)) return
 
     const block = blocks[idx]
-    const order = [...Array(numTeams).keys()].sort((a, b) => sums[a] - sums[b])
+    const teamIds = [...Array(numTeams).keys()]
+    const order = variety ? shuffled(teamIds, variety.random) : teamIds.sort((a, b) => sums[a] - sums[b])
     const tried = new Set()
     for (const t of order) {
       if (counts[t] + block.size > caps[t]) continue
@@ -377,9 +414,12 @@ export function constrainedAssign(players, numTeams, rules = {}, options = {}) {
     }
   }
 
-  seedBySwaps()
+  if (!variety) seedBySwaps()
   dfs(0)
-  if (!bestAssignment) throw new RulesInfeasibleError()
+  if (!bestAssignment) {
+    if (variety) return null // out of budget: caller falls back to the best split
+    throw new RulesInfeasibleError()
+  }
 
   // Seed = greedy over blocks (weakest team that can take it), then swaps of
   // same-size blocks while they lower the spread. A good bound from the very
@@ -470,8 +510,13 @@ export function shuffleTeams(teams, random = Math.random) {
 /**
  * Public entry point used by the UI: best split we can find within budget.
  * Returns [{ players, sum }] — same shape as every strategy above.
- * options.rules = { together, apart } (see constrainedAssign).
+ * options.rules  = { together, apart } (see constrainedAssign)
+ * options.margin = variety margin in rating points; 0/absent = most balanced
+ *                  split, the same every time (see variedAssign)
  */
 export function balanceTeams(players, numTeams, options = {}) {
+  if (options.margin > 0) {
+    return variedAssign(players, numTeams, { rules: options.rules, margin: options.margin, random: options.random }).teams
+  }
   return constrainedAssign(players, numTeams, options.rules, options).teams
 }

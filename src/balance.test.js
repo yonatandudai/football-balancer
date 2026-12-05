@@ -4,6 +4,7 @@ import {
   balanceTeams,
   constrainedAssign,
   RulesInfeasibleError,
+  variedAssign,
   exactAssign,
   greedyAssign,
   improveBySwaps,
@@ -235,6 +236,64 @@ describe('rules (together / apart)', () => {
     const players = roster([5, 1.5, 3, 2.5, 4, 4, 4, 3.5, 1])
     const r = constrainedAssign(players, 3, { together: [['p0', 'x-absent']], apart: [['y', 'z']] })
     expect(spread(r.teams)).toBe(0)
+  })
+})
+
+describe('variety mode', () => {
+  const seeded = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647
+  const splitKey = (teams) =>
+    teams
+      .map((t) => t.players.map((p) => p.id).sort().join(','))
+      .sort()
+      .join(' | ')
+
+  it('stays within best + margin, keeps the rules, places everyone', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          rankings: fc.array(rankingArb, { minLength: 3, maxLength: 12 }),
+          margin: fc.constantFrom(0, 0.05, 0.1, 0.3),
+          seed: fc.integer({ min: 1, max: 1e9 }),
+        }),
+        ({ rankings, margin, seed }) => {
+          const players = roster(rankings)
+          const rules = { together: [['p0', 'p1']], apart: [['p2', 'p3']] }
+          let best
+          try {
+            best = spread(constrainedAssign(players, 3, rules).teams)
+          } catch (e) {
+            expect(e).toBeInstanceOf(RulesInfeasibleError)
+            return
+          }
+          const { teams } = variedAssign(players, 3, { rules, margin, random: seeded(seed) })
+          expect(spread(teams)).toBeLessThanOrEqual(best + margin + 1e-9)
+          const where = teamOf(teams)
+          if (where.has('p1')) expect(where.get('p0')).toBe(where.get('p1'))
+          if (where.has('p3')) expect(where.get('p2')).not.toBe(where.get('p3'))
+          expect([...where.keys()].sort()).toEqual(players.map((p) => p.id).sort())
+          const sizes = teams.map((t) => t.players.length)
+          expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+        }
+      ),
+      { numRuns: 300 }
+    )
+  })
+
+  it('gives different splits run to run (default mode never does)', () => {
+    const players = roster([4.6, 4.3, 4.1, 3.9, 3.8, 3.6, 3.5, 3.3, 3.2, 3.0, 2.9, 2.7, 2.5, 2.3, 2.1])
+    const random = seeded(42)
+    const varied = new Set(Array.from({ length: 30 }, () => splitKey(variedAssign(players, 3, { margin: 0.1, random }).teams)))
+    const fixed = new Set(Array.from({ length: 30 }, () => splitKey(balanceTeams(players, 3))))
+    expect(varied.size).toBeGreaterThan(10)
+    expect(fixed.size).toBe(1)
+  })
+
+  it('with margin 0 it still rotates between equally good splits (equal ratings)', () => {
+    const players = roster([4, 4, 3, 3, 2, 2])
+    const random = seeded(7)
+    const splits = new Set(Array.from({ length: 30 }, () => splitKey(variedAssign(players, 3, { margin: 0, random }).teams)))
+    for (const key of splits) expect(key.split(' | ')).toHaveLength(3)
+    expect(splits.size).toBeGreaterThan(1)
   })
 })
 

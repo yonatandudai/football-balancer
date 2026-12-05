@@ -19,6 +19,11 @@ CREATE TABLE IF NOT EXISTS groups (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 
+-- Variety margin in hundredths of a rating point; 0 = most balanced split,
+-- the same every time (default). Added after launch, hence ALTER.
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS variety_units smallint NOT NULL DEFAULT 0
+  CHECK (variety_units BETWEEN 0 AND 100);
+
 CREATE TABLE IF NOT EXISTS players (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   group_id         uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
