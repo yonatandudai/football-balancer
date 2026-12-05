@@ -5,13 +5,13 @@ import { colorsOf, DEFAULT_GAME_TIME } from '../teamColors.js'
 
 // defaultTime / defaultPlace come from the group settings; editing them here
 // changes only tonight's message and isn't saved.
-export default function TeamsResult({ teams, spreadWithoutRules, emoji, defaultPlace, defaultTime, colors, children }) {
+export default function TeamsResult({ teams, spreadWithoutRules, emoji, defaultPlace, defaultTime, colors, customColors, children }) {
   const [gameTime, setGameTime] = useState(defaultTime ?? DEFAULT_GAME_TIME)
   const [place, setPlace] = useState(defaultPlace ?? '')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const message = buildWhatsAppMessage(teams, gameTime, { emoji, place: place.trim() || null, colors })
-  const palette = colorsOf(colors)
+  const message = buildWhatsAppMessage(teams, gameTime, { emoji, place: place.trim() || null, colors, customColors })
+  const palette = colorsOf(colors, customColors)
   // Group teams for non-admins come without ratings or totals.
   const showRatings = teams.every((t) => t.sum != null)
 

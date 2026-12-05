@@ -300,8 +300,10 @@ describe('team rules', () => {
 
   it('impossible rules give a clear error', async () => {
     const { slug, admin, id } = await newGroup(nine)
-    await addRule(slug, admin, 'together', [id.A, id.B, id.C, id.D])
-    const res = await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } }) // teams of 3
+    // A and B must be together and apart at the same time.
+    await addRule(slug, admin, 'together', [id.A, id.B])
+    await addRule(slug, admin, 'apart', [id.A, id.B])
+    const res = await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } })
     expect(res.status).toBe(422)
     expect(res.body.error).toBe('rules_infeasible')
   })
@@ -312,6 +314,7 @@ describe('team rules', () => {
     expect((await addRule(slug, admin, 'sometimes', [id.A, id.B])).body.error).toBe('invalid_rule')
     expect((await addRule(slug, admin, 'together', [id.A])).body.error).toBe('invalid_rule')
     expect((await addRule(slug, admin, 'together', [id.A, id.A])).body.error).toBe('invalid_rule')
+    expect((await addRule(slug, admin, 'together', [id.A, id.B, id.C, id.D])).body.error).toBe('invalid_rule') // max 3
     expect((await addRule(slug, admin, 'apart', [id.A, id.B, id.C, id.D])).body.error).toBe('invalid_rule') // > 3 teams
     expect((await addRule(slug, admin, 'together', [id.A, other.id.Dani])).body.error).toBe('player_not_found')
     expect((await addRule(slug, undefined, 'together', [id.A, id.B])).status).toBe(403)
@@ -378,6 +381,16 @@ describe('sport, number of teams, place', () => {
     expect((await patch({ colors: 'rainbow' })).body.error).toBe('invalid_setting')
     expect((await patch({ gameTime: '21:30', colors: 'white' })).status).toBe(200)
     expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ gameTime: '21:30', colors: 'white' })
+  })
+
+  it('custom colours: one per team, from the palette, no repeats', async () => {
+    const { slug, admin } = await newGroup()
+    const patch = (body) => call('PATCH', `/groups/${slug}`, { admin, body })
+    expect((await patch({ customColors: ['white', 'pink'] })).body.error).toBe('invalid_setting')
+    expect((await patch({ customColors: ['white', 'white'] })).body.error).toBe('invalid_setting')
+    expect((await patch({ customColors: ['white', 'red', 'black', 'blue', 'green'] })).body.error).toBe('invalid_setting')
+    expect((await patch({ colors: 'custom', customColors: ['white', 'red', 'black'] })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ colors: 'custom', customColors: ['white', 'red', 'black'] })
   })
 
   it('apart rules are limited by the team count', async () => {

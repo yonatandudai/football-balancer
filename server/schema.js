@@ -38,6 +38,9 @@ ALTER TABLE groups ADD COLUMN IF NOT EXISTS game_time text NOT NULL DEFAULT '20:
   CHECK (game_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 ALTER TABLE groups ADD COLUMN IF NOT EXISTS colors text NOT NULL DEFAULT 'classic'
   CHECK (length(colors) BETWEEN 1 AND 20);
+-- colors = 'custom': the colour picked for each team, in order (palette keys).
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS custom_colors text[]
+  CHECK (cardinality(custom_colors) BETWEEN 1 AND 4);
 
 CREATE TABLE IF NOT EXISTS players (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),

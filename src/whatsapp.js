@@ -2,10 +2,11 @@ import { colorsOf } from './teamColors.js'
 
 /**
  * place: venue name, written after "ב" (e.g. "גולבול" → "בגולבול"); optional.
- * colors: colour-set key (src/teamColors.js); team i gets colour i.
+ * colors / customColors: the group's colour setting (src/teamColors.js);
+ * team i gets colour i.
  */
-export function buildWhatsAppMessage(teams, gameTime, { emoji = '⚽', place = null, colors } = {}) {
-  const palette = colorsOf(colors)
+export function buildWhatsAppMessage(teams, gameTime, { emoji = '⚽', place = null, colors, customColors } = {}) {
+  const palette = colorsOf(colors, customColors)
   const header = `כוחות להיום ב-${gameTime}${place ? ` ב${place}` : ''} ${emoji}🔥`
   const teamBlocks = teams.map((team, i) => {
     const label = palette[i] ?? palette[palette.length - 1]

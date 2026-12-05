@@ -20,10 +20,10 @@ import { createHash, randomBytes } from 'node:crypto'
 import { blendedRating, MAX_VOTE, MIN_VOTE } from '../src/rating.js'
 import { balanceTeams, exactAssign, RulesInfeasibleError, shuffleTeams, spread } from '../src/balance.js'
 import { DEFAULT_NUM_TEAMS, DEFAULT_SPORT, SPORTS, TEAM_COUNTS } from '../src/sports.js'
-import { COLOR_SETS, GAME_TIME_RE } from '../src/teamColors.js'
+import { COLOR_SETS, CUSTOM, GAME_TIME_RE, MAX_TEAMS_COLORS, PALETTE } from '../src/teamColors.js'
 
 const MAX_PLAYERS_PER_REQUEST = 80
-const MAX_TOGETHER = 6
+const MAX_TOGETHER = 3
 const MAX_RULES = 30
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -111,7 +111,7 @@ export function createApp({ db }) {
   async function context(c) {
     const [group] = await db.query(
       `SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units, sport, num_teams, place,
-              game_time, colors
+              game_time, colors, custom_colors
        FROM groups WHERE slug = $1`,
       [c.req.param('slug')]
     )
@@ -243,6 +243,7 @@ export function createApp({ db }) {
         place: ctx.group.place,
         gameTime: ctx.group.game_time,
         colors: ctx.group.colors,
+        customColors: ctx.group.custom_colors,
       },
       isAdmin: ctx.isAdmin,
       me,
@@ -340,8 +341,21 @@ export function createApp({ db }) {
       set('game_time', body.gameTime)
     }
     if ('colors' in body) {
-      if (typeof body.colors !== 'string' || !Object.hasOwn(COLOR_SETS, body.colors)) fail(400, 'invalid_setting', 'colors')
+      const preset = typeof body.colors === 'string' && Object.hasOwn(COLOR_SETS, body.colors)
+      if (!preset && body.colors !== CUSTOM) fail(400, 'invalid_setting', 'colors')
       set('colors', body.colors)
+    }
+    if ('customColors' in body) {
+      // One colour per team, in team order: 1–4 different palette colours.
+      const list = body.customColors
+      const ok =
+        Array.isArray(list) &&
+        list.length >= 1 &&
+        list.length <= MAX_TEAMS_COLORS &&
+        list.every((c) => typeof c === 'string' && Object.hasOwn(PALETTE, c)) &&
+        new Set(list).size === list.length
+      if (!ok) fail(400, 'invalid_setting', 'customColors')
+      set('custom_colors', list)
     }
     if (sets.length === 0) fail(400, 'nothing_to_update')
 

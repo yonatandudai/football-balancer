@@ -68,6 +68,7 @@ export default function TeamsTab({ slug, players, group }) {
           defaultPlace={group.place}
           defaultTime={group.gameTime}
           colors={group.colors}
+          customColors={group.customColors}
         >
           <button className="secondary-btn" onClick={() => setTeams(null)}>
             → חזרה לבחירת שחקנים

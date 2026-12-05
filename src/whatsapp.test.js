@@ -19,6 +19,13 @@ describe('buildWhatsAppMessage', () => {
     expect(msg).toContain('קבוצה 3- כתום🟠:')
   })
 
+  it('uses custom colours, topped up when there are more teams than picks', () => {
+    const msg = buildWhatsAppMessage(teams(3), '20:00', { colors: 'custom', customColors: ['white', 'black'] })
+    expect(msg).toContain('קבוצה 1- לבן⚪:')
+    expect(msg).toContain('קבוצה 2- שחור⚫:')
+    expect(msg).toContain('קבוצה 3- ירוק🟢:') // first palette colour not already used
+  })
+
   it('labels up to 4 teams with different colours', () => {
     const msg = buildWhatsAppMessage(teams(4), '20:00')
     for (const label of ['ירוק🟢', 'כחול🔵', 'אדום🔴', 'צהוב🟡']) expect(msg).toContain(label)

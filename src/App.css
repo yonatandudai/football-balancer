@@ -686,3 +686,22 @@ fieldset.plain {
 .install-box > span {
   flex: 1 1 16rem;
 }
+
+/* Custom bib colours */
+.custom-colors {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.custom-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chip:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}

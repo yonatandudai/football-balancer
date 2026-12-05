@@ -5,7 +5,7 @@ import { api, errorMessage, links, tokens } from '../../api.js'
 import { parseRoster } from '../../importParser.js'
 import { LinkBox } from '../../components/CopyButton.jsx'
 import OptionChips, { sportOptions, teamCountOptions } from '../../components/OptionChips.jsx'
-import { COLOR_SETS, describeColors } from '../../teamColors.js'
+import { COLOR_SETS, CUSTOM, PALETTE, colorsOf, describeColors } from '../../teamColors.js'
 
 function ImportPlayers({ slug, reload }) {
   const [text, setText] = useState('')
@@ -125,6 +125,64 @@ function FirstSteps({ data }) {
   )
 }
 
+// Bib colours: one of the preset sets, or "אחר" with a colour per team.
+function TeamColors({ group, save }) {
+  const n = group.numTeams
+  const current = colorsOf(group.colors, group.customColors) // 4 {name, emoji}
+  const currentKeys = current.map((c) => Object.keys(PALETTE).find((k) => PALETTE[k] === c))
+  const isCustom = group.colors === CUSTOM
+
+  const options = [
+    ...Object.keys(COLOR_SETS).map((key) => [key, describeColors(key, n)]),
+    [CUSTOM, '🎨 אחר — בחירה ידנית'],
+  ]
+
+  function choose(key) {
+    if (key !== CUSTOM) return save({ colors: key })
+    // Start the custom list from whatever colours are showing now.
+    save({ colors: CUSTOM, customColors: currentKeys.slice(0, n) })
+  }
+
+  function pick(team, colorKey) {
+    const list = currentKeys.slice(0, n)
+    list[team] = colorKey
+    save({ customColors: list })
+  }
+
+  return (
+    <div className="field">
+      <span>צבעי הקבוצות (גופיות)</span>
+      <OptionChips options={options} value={group.colors} onChange={choose} label="צבעי הקבוצות" />
+      {isCustom && (
+        <div className="custom-colors">
+          {Array.from({ length: n }, (_, team) => (
+            <div key={team} className="custom-color-row" role="group" aria-label={`צבע קבוצה ${team + 1}`}>
+              <span className="muted">קבוצה {team + 1}:</span>
+              {Object.entries(PALETTE).map(([key, c]) => {
+                const mine = currentKeys[team] === key
+                const takenByOther = !mine && currentKeys.slice(0, n).includes(key)
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    className={`chip ${mine ? 'on' : ''}`}
+                    aria-pressed={mine}
+                    disabled={takenByOther}
+                    title={takenByOther ? 'כבר נבחר לקבוצה אחרת' : c.name}
+                    onClick={() => pick(team, key)}
+                  >
+                    {c.emoji} {c.name}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function GroupSettings({ slug, data, reload }) {
   const [place, setPlace] = useState(data.group.place ?? '')
   const [gameTime, setGameTime] = useState(data.group.gameTime)
@@ -155,15 +213,7 @@ function GroupSettings({ slug, data, reload }) {
         <span>מספר קבוצות בכל משחק</span>
         <OptionChips options={teamCountOptions} value={data.group.numTeams} onChange={(numTeams) => save({ numTeams })} label="מספר קבוצות" />
       </div>
-      <div className="field">
-        <span>צבעי הקבוצות (גופיות)</span>
-        <OptionChips
-          options={Object.keys(COLOR_SETS).map((key) => [key, describeColors(key, data.group.numTeams)])}
-          value={data.group.colors}
-          onChange={(colors) => save({ colors })}
-          label="צבעי הקבוצות"
-        />
-      </div>
+      <TeamColors group={data.group} save={save} />
       <label className="field">
         <span>שעת המשחק הקבועה</span>
         <input
@@ -202,7 +252,7 @@ function Rules({ slug, data, reload }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const nameOf = new Map(data.players.map((p) => [p.id, p.name]))
-  const maxOf = (k) => (k === 'together' ? 6 : data.group.numTeams)
+  const maxOf = (k) => (k === 'together' ? 3 : data.group.numTeams)
   const max = maxOf(kind)
   const candidates = data.players.filter((p) => p.active && p.name.includes(filter.trim()))
 
