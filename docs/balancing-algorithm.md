@@ -48,6 +48,45 @@ immediately, so the search often doesn't run at all.
 - Swaps cut the mean spread about 10× (to 0.03–0.11) for ~0.05 ms.
 - Exact gets it to ≈ 0.01 (the floor) in a few ms.
 
+## Rules: together / apart (constrainedAssign)
+The admin can require that some players play **together** (same team) or
+**apart** (all on different teams). A rule applies to whichever of its players
+showed up.
+
+- **Together → blocks.** Union-find merges overlapping together-rules, so each
+  group becomes one block with a combined rating and a size > 1. The search
+  assigns blocks instead of players, which turns the problem into partitioning
+  with item sizes, closer to bin packing.
+- **Apart → a conflict check** when a block joins a team (a per-team count for
+  each apart rule).
+- **Bound** stays valid: a team can gain at most the `room` strongest remaining
+  *individual* players, whatever the blocks are.
+- **Symmetry**: two teams are interchangeable only if they also hold members of
+  the same apart rules, so that goes into the symmetry key.
+- **Seed**: greedy over blocks, then swaps of same-size blocks that respect the
+  apart rules. Without a seed, the worst case on 24 players was over 1 s.
+  With it: 6 ms median, 88 ms p95, 220 ms max (200 rosters, 24 players, a
+  4-player together rule + a 3-player apart rule). The rule-free solver's max
+  on the same rosters is 99 ms.
+- **Ordering**: biggest blocks first (hardest to place). Measured against
+  strongest-first and strongest-per-player-first; size-first had the best tail.
+- **Impossible rules** (a block bigger than a team, a pair that is both together
+  and apart, more apart players than teams, or a packing that can't work) raise
+  `RulesInfeasibleError`, which the API returns as a clear 422.
+- **Cost is visible to the admin**: the API also returns the best spread
+  without rules, so the admin sees what the rules cost.
+- **Tested** against a brute-force oracle that enumerates every assignment and
+  keeps the ones that obey the rules (300 random cases, including impossible
+  ones).
+
+**Why not an LLM?** This is a constrained optimization problem with an exact
+answer. The solver proves the optimum in milliseconds, is deterministic and
+testable against brute force, costs nothing per request, and keeps ratings on
+our server. An LLM would be slower, cost money, give a different (usually worse)
+answer each time, and need the private ratings sent to a third party. Where an
+LLM *could* help is input: turning "אבי ועוז תמיד עם אסף" into a structured
+rule, with the solver still doing the math.
+
 ## Trade-offs / open questions
 - **Is exact worth it?** Going from 0.03 to 0.01 is invisible on the pitch. I kept
   it because it's cheap after the optimizations, and it serves as a correctness
@@ -55,6 +94,6 @@ immediately, so the search often doesn't run at all.
 - **Worst case:** the hardest benchmark roster needed ~1M nodes. The 2M node
   budget caps runtime at roughly 1–2 s on a laptop. A slow phone would be worse,
   so the next step would be a Web Worker or a time budget instead of a node budget.
-- **Not yet modelled:** goalkeepers or positions, keep-apart / keep-together
-  pairs, and avoiding repeating last week's teams. These would become constraints
-  in the B&B and penalties in the local search.
+- **Not yet modelled:** goalkeepers or positions, and avoiding repeating last
+  week's teams. Together/apart rules are done (above); positions would be
+  another apart-style constraint, repeats a penalty in the objective.

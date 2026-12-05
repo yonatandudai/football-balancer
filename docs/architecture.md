@@ -64,7 +64,25 @@ erDiagram
     uuid ratee_id PK
     smallint rating "1–5, rater ≠ ratee"
   }
+  groups ||--o{ rules : has
+  rules ||--|{ rule_players : names
+  players ||--o{ rule_players : "appears in"
+  rules {
+    uuid id PK
+    uuid group_id FK
+    text kind "together | apart"
+  }
+  rule_players {
+    uuid rule_id PK
+    uuid player_id PK
+    uuid group_id FK "composite FKs → same group"
+  }
 ```
+
+**Team rules** (admin-only): "together" or "apart" sets of players. They apply
+to every team request, including non-admins', but only the admin can see them,
+along with how much balance they cost. See
+[balancing-algorithm.md](balancing-algorithm.md#rules-together--apart-constrainedassign).
 
 **Rating** = (baseline × 5 + sum of votes) / (5 + number of votes). The
 imported rating acts as 5 virtual votes, a Bayesian-style prior. A single early
@@ -105,9 +123,9 @@ with no baseline gets the plain mean, or 3 if they have no votes.
 
 ## Testing
 - `src/balance.test.js`: property-based invariants plus a brute-force oracle.
-- `server/app.test.js`: 25 API tests against real Postgres (PGlite in memory),
-  covering auth boundaries, privacy (non-admins never receive a rating),
-  server-side team making, cross-group isolation, claim races, DB
+- `server/app.test.js`: 30 API tests against real Postgres (PGlite in memory),
+  covering auth boundaries, privacy (non-admins never receive a rating or a
+  rule), server-side team making with rules, cross-group isolation, claim races, DB
   constraints and the rating formula. Caveat: PGlite runs queries one at a time,
   so the concurrent-claim test checks the logic, not true parallelism.
 - `src/importParser.test.js`: roster paste formats.

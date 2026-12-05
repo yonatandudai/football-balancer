@@ -18,10 +18,12 @@
 import { Hono } from 'hono'
 import { createHash, randomBytes } from 'node:crypto'
 import { blendedRating, MAX_VOTE, MIN_VOTE } from '../src/rating.js'
-import { balanceTeams, shuffleTeams } from '../src/balance.js'
+import { balanceTeams, exactAssign, RulesInfeasibleError, shuffleTeams, spread } from '../src/balance.js'
 import { NUM_TEAMS } from '../src/constants.js'
 
 const MAX_PLAYERS_PER_REQUEST = 80
+const MAX_TOGETHER = 6
+const MAX_RULES = 30
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const newToken = () => randomBytes(24).toString('base64url')
@@ -173,6 +175,19 @@ export function createApp({ db }) {
     })
   }
 
+  /** Team rules of the group: [{ id, kind, playerIds }]. Admin-only data. */
+  async function loadRules(group) {
+    const rows = await db.query(
+      `SELECT r.id, r.kind, array_agg(rp.player_id ORDER BY rp.player_id) AS player_ids
+       FROM rules r JOIN rule_players rp ON rp.rule_id = r.id
+       WHERE r.group_id = $1
+       GROUP BY r.id
+       ORDER BY min(r.created_at), r.id`,
+      [group.id]
+    )
+    return rows.map((r) => ({ id: r.id, kind: r.kind, playerIds: r.player_ids }))
+  }
+
   // Roster. Ratings only for the admin.
   app.get('/groups/:slug', async (c) => {
     const ctx = await context(c)
@@ -205,6 +220,7 @@ export function createApp({ db }) {
       isAdmin: ctx.isAdmin,
       me,
       players,
+      ...(ctx.isAdmin && { rules: await loadRules(ctx.group) }),
     })
   })
 
@@ -234,13 +250,69 @@ export function createApp({ db }) {
       pool.push({ id: `guest-${i}`, name: cleanName(g?.name, 60), ranking: rating / 100 })
     })
 
-    const teams = shuffleTeams(balanceTeams(pool, NUM_TEAMS))
+    // The admin's rules apply to everyone's team making; only the admin can
+    // see them, along with how much balance they cost.
+    const rules = await loadRules(ctx.group)
+    const byKind = (kind) => rules.filter((r) => r.kind === kind).map((r) => r.playerIds)
+    let balanced
+    try {
+      balanced = balanceTeams(pool, NUM_TEAMS, { rules: { together: byKind('together'), apart: byKind('apart') } })
+    } catch (err) {
+      if (err instanceof RulesInfeasibleError) fail(422, 'rules_infeasible')
+      throw err
+    }
+
+    const teams = shuffleTeams(balanced)
     return c.json({
       teams: teams.map((t) => ({
         players: t.players.map((p) => ({ id: p.id, name: p.name, ...(ctx.isAdmin && { ranking: p.ranking }) })),
         ...(ctx.isAdmin && { sum: t.sum }),
       })),
+      ...(ctx.isAdmin && rules.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, NUM_TEAMS).teams) }),
     })
+  })
+
+  // Team rules (admin): { kind: 'together' | 'apart', playerIds: [...] }.
+  // "together" = same team; "apart" = all on different teams, so at most one
+  // player per team.
+  app.post('/groups/:slug/rules', async (c) => {
+    const ctx = await context(c)
+    requireAdmin(ctx)
+    const body = await readJson(c)
+    const kind = body?.kind
+    if (kind !== 'together' && kind !== 'apart') fail(400, 'invalid_rule')
+    const ids = body?.playerIds
+    const max = kind === 'together' ? MAX_TOGETHER : NUM_TEAMS
+    if (!Array.isArray(ids) || ids.length < 2 || ids.length > max) fail(400, 'invalid_rule')
+    if (!ids.every((id) => typeof id === 'string' && UUID_RE.test(id)) || new Set(ids).size !== ids.length) {
+      fail(400, 'invalid_rule')
+    }
+
+    const [{ count }] = await db.query('SELECT count(*)::int AS count FROM rules WHERE group_id = $1', [ctx.group.id])
+    if (count >= MAX_RULES) fail(400, 'too_many_rules')
+    const found = await db.query('SELECT id FROM players WHERE group_id = $1 AND id = ANY($2::uuid[])', [ctx.group.id, ids])
+    if (found.length !== ids.length) fail(400, 'player_not_found')
+
+    // One statement: rule + its players. The composite FK would also reject a
+    // player from another group if the check above were ever skipped.
+    const [row] = await db.query(
+      `WITH r AS (INSERT INTO rules (group_id, kind) VALUES ($1, $2) RETURNING id),
+            p AS (INSERT INTO rule_players (group_id, rule_id, player_id)
+                  SELECT $1, r.id, unnest($3::uuid[]) FROM r)
+       SELECT id FROM r`,
+      [ctx.group.id, kind, ids]
+    )
+    return c.json({ id: row.id }, 201)
+  })
+
+  app.delete('/groups/:slug/rules/:id', async (c) => {
+    const ctx = await context(c)
+    requireAdmin(ctx)
+    const id = c.req.param('id')
+    if (!UUID_RE.test(id)) fail(404, 'rule_not_found')
+    const rows = await db.query('DELETE FROM rules WHERE id = $1 AND group_id = $2 RETURNING id', [id, ctx.group.id])
+    if (rows.length === 0) fail(404, 'rule_not_found')
+    return c.json({ ok: true })
   })
 
   // Add players / import baselines. Re-importing an existing name updates its

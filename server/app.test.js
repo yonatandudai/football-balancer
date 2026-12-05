@@ -259,6 +259,81 @@ describe('voting', () => {
   })
 })
 
+describe('team rules', () => {
+  const nine = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map((name, i) => ({ name, rating: 5 - i * 0.5 }))
+  const addRule = (slug, admin, kind, playerIds) => call('POST', `/groups/${slug}/rules`, { admin, body: { kind, playerIds } })
+  const teamOfName = (teams) => new Map(teams.flatMap((t, i) => t.players.map((p) => [p.name, i])))
+
+  it('are applied for everyone but visible only to the admin', async () => {
+    const { slug, admin, id } = await newGroup(nine)
+    expect((await addRule(slug, admin, 'together', [id.A, id.B])).status).toBe(201)
+    expect((await addRule(slug, admin, 'apart', [id.H, id.I])).status).toBe(201)
+
+    const rules = (await call('GET', `/groups/${slug}`, { admin })).body.rules
+    expect(rules.map((r) => r.kind)).toEqual(['together', 'apart'])
+    expect(rules[0].playerIds.sort()).toEqual([id.A, id.B].sort())
+    expect((await call('GET', `/groups/${slug}`)).body).not.toHaveProperty('rules')
+
+    for (let run = 0; run < 5; run++) {
+      const res = await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } })
+      expect(res.status).toBe(200)
+      expect(res.body).not.toHaveProperty('spreadWithoutRules')
+      const where = teamOfName(res.body.teams)
+      expect(where.get('A')).toBe(where.get('B'))
+      expect(where.get('H')).not.toBe(where.get('I'))
+    }
+
+    // The admin sees what the rules cost: A+B (the two strongest) together.
+    const adminRes = (await call('POST', `/groups/${slug}/teams`, { admin, body: { playerIds: Object.values(id) } })).body
+    expect(adminRes.spreadWithoutRules).toBe(0)
+    const sums = adminRes.teams.map((t) => t.sum)
+    expect(Math.max(...sums) - Math.min(...sums)).toBeGreaterThan(0)
+  })
+
+  it('rules with absent players apply to whoever came', async () => {
+    const { slug, admin, id } = await newGroup(nine)
+    await addRule(slug, admin, 'together', [id.A, id.B, id.C])
+    const res = await call('POST', `/groups/${slug}/teams`, { body: { playerIds: [id.A, id.B, id.D, id.E, id.F, id.G] } })
+    const where = teamOfName(res.body.teams)
+    expect(where.get('A')).toBe(where.get('B'))
+  })
+
+  it('impossible rules give a clear error', async () => {
+    const { slug, admin, id } = await newGroup(nine)
+    await addRule(slug, admin, 'together', [id.A, id.B, id.C, id.D])
+    const res = await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } }) // teams of 3
+    expect(res.status).toBe(422)
+    expect(res.body.error).toBe('rules_infeasible')
+  })
+
+  it('validates and deletes rules', async () => {
+    const { slug, admin, id } = await newGroup(nine)
+    const other = await newGroup()
+    expect((await addRule(slug, admin, 'sometimes', [id.A, id.B])).body.error).toBe('invalid_rule')
+    expect((await addRule(slug, admin, 'together', [id.A])).body.error).toBe('invalid_rule')
+    expect((await addRule(slug, admin, 'together', [id.A, id.A])).body.error).toBe('invalid_rule')
+    expect((await addRule(slug, admin, 'apart', [id.A, id.B, id.C, id.D])).body.error).toBe('invalid_rule') // > 3 teams
+    expect((await addRule(slug, admin, 'together', [id.A, other.id.Dani])).body.error).toBe('player_not_found')
+    expect((await addRule(slug, undefined, 'together', [id.A, id.B])).status).toBe(403)
+
+    const { id: ruleId } = (await addRule(slug, admin, 'together', [id.A, id.B])).body
+    expect((await call('DELETE', `/groups/${slug}/rules/${ruleId}`)).status).toBe(403)
+    expect((await call('DELETE', `/groups/${other.slug}/rules/${ruleId}`, { admin: other.admin })).status).toBe(404)
+    expect((await call('DELETE', `/groups/${slug}/rules/${ruleId}`, { admin })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`, { admin })).body.rules).toEqual([])
+  })
+
+  it('the database rejects a rule naming a player from another group', async () => {
+    const a = await newGroup()
+    const b = await newGroup()
+    const [{ id: groupA }] = await db.query('SELECT id FROM groups WHERE slug = $1', [a.slug])
+    const [{ id: ruleId }] = await db.query(`INSERT INTO rules (group_id, kind) VALUES ($1, 'together') RETURNING id`, [groupA])
+    await expect(
+      db.query('INSERT INTO rule_players (group_id, rule_id, player_id) VALUES ($1, $2, $3)', [groupA, ruleId, b.id.Moshe])
+    ).rejects.toThrow(/foreign key/)
+  })
+})
+
 describe('making teams', () => {
   const sixPlayers = [
     { name: 'A', rating: 5 },

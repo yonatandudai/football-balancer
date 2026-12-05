@@ -47,7 +47,7 @@ export default function TeamsTab({ slug, players }) {
         chosen.map((p) => p.id),
         guests.map(({ name, rating }) => ({ name, rating }))
       )
-      setTeams(res.teams)
+      setTeams(res)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -59,7 +59,7 @@ export default function TeamsTab({ slug, players }) {
     return (
       <section className="card">
         <h2>הכוחות להיום</h2>
-        <TeamsResult teams={teams}>
+        <TeamsResult teams={teams.teams} spreadWithoutRules={teams.spreadWithoutRules}>
           <button className="secondary-btn" onClick={() => setTeams(null)}>
             → חזרה לבחירת שחקנים
           </button>

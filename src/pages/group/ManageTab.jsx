@@ -1,8 +1,10 @@
-// Admin only: share links, import/add players, edit baselines, reset claims.
+// Admin only: share links, import/add players, team rules, edit baselines,
+// reset claims.
 import { useState } from 'react'
 import { api, errorMessage, links, tokens } from '../../api.js'
 import { parseRoster } from '../../importParser.js'
 import { LinkBox } from '../../components/CopyButton.jsx'
+import { NUM_TEAMS } from '../../constants.js'
 
 function ImportPlayers({ slug, reload }) {
   const [text, setText] = useState('')
@@ -99,6 +101,104 @@ function PlayerRow({ slug, player, reload, onError }) {
   )
 }
 
+const RULE_KINDS = {
+  together: { label: 'ביחד', icon: '🤝', joiner: ' + ', max: 6 },
+  apart: { label: 'בנפרד', icon: '↔️', joiner: ' · ', max: NUM_TEAMS },
+}
+
+function Rules({ slug, data, reload }) {
+  const [kind, setKind] = useState('together')
+  const [picked, setPicked] = useState([])
+  const [filter, setFilter] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const nameOf = new Map(data.players.map((p) => [p.id, p.name]))
+  const max = RULE_KINDS[kind].max
+  const candidates = data.players.filter((p) => p.active && p.name.includes(filter.trim()))
+
+  function toggle(id) {
+    setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : list.length < max ? [...list, id] : list))
+  }
+
+  async function run(fn) {
+    setBusy(true)
+    try {
+      await fn()
+      setError('')
+      await reload()
+      return true
+    } catch (err) {
+      setError(errorMessage(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function add() {
+    if (await run(() => api.addRule(slug, kind, picked))) {
+      setPicked([])
+      setFilter('')
+    }
+  }
+
+  return (
+    <div className="stack">
+      <h3>חוקים לחלוקה</h3>
+      <p className="hint">
+        "ביחד" — השחקנים תמיד באותה קבוצה. "בנפרד" — כל אחד בקבוצה אחרת. חוק חל על מי מהם שמגיע. רק אתם רואים את
+        החוקים.
+      </p>
+
+      {data.rules.length > 0 && (
+        <ul className="rule-list">
+          {data.rules.map((r) => (
+            <li key={r.id}>
+              <span>
+                {RULE_KINDS[r.kind].icon} <b>{RULE_KINDS[r.kind].label}:</b>{' '}
+                {r.playerIds.map((id) => nameOf.get(id) ?? '?').join(RULE_KINDS[r.kind].joiner)}
+              </span>
+              <button className="icon-btn" disabled={busy} aria-label="מחיקת חוק" onClick={() => run(() => api.deleteRule(slug, r.id))}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="row-actions" role="group" aria-label="סוג חוק">
+        {Object.entries(RULE_KINDS).map(([k, v]) => (
+          <button
+            key={k}
+            className={`vote-btn wide ${kind === k ? 'active' : ''}`}
+            aria-pressed={kind === k}
+            onClick={() => {
+              setKind(k)
+              setPicked((list) => list.slice(0, RULE_KINDS[k].max))
+            }}
+          >
+            {v.icon} {v.label}
+          </button>
+        ))}
+      </div>
+      <input type="text" placeholder="חיפוש שחקן" value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="chip-list">
+        {candidates.map((p) => (
+          <button key={p.id} className={`chip ${picked.includes(p.id) ? 'on' : ''}`} aria-pressed={picked.includes(p.id)} onClick={() => toggle(p.id)}>
+            {p.name}
+          </button>
+        ))}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <button className="primary-btn" disabled={busy || picked.length < 2} onClick={add}>
+        {picked.length < 2
+          ? `בחרו 2–${max} שחקנים`
+          : `הוספת חוק: ${picked.map((id) => nameOf.get(id)).join(RULE_KINDS[kind].joiner)}`}
+      </button>
+    </div>
+  )
+}
+
 export default function ManageTab({ slug, data, reload }) {
   const [error, setError] = useState('')
 
@@ -117,6 +217,8 @@ export default function ManageTab({ slug, data, reload }) {
       />
 
       <ImportPlayers slug={slug} reload={reload} />
+
+      <Rules slug={slug} data={data} reload={reload} />
 
       <h3>שחקנים ({data.players.length})</h3>
       <p className="hint">

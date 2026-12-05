@@ -236,6 +236,220 @@ export function exactAssign(players, numTeams, options = {}) {
   return { teams, optimal: !aborted, nodes }
 }
 
+// ---------------------------------------------------------------------------
+// 4. Rules set by the admin:
+//      together: [[id, id, ...], ...]  these players play on the same team
+//      apart:    [[id, id, ...], ...]  these players are on different teams
+//    A rule applies to whichever of its players are present tonight.
+//
+//    "Together" groups are merged (union-find) into blocks: one item with
+//    the combined rating and a size > 1. The search then assigns blocks
+//    instead of players, which turns the problem into partitioning with item
+//    sizes (closer to bin packing). "Apart" rules become a conflict check when
+//    a block joins a team. Same branch & bound otherwise:
+//      • lower bound: a team can at most gain the strongest `room` remaining
+//        individual players, which stays valid with blocks
+//      • symmetry: two teams are interchangeable only if they also hold
+//        members of the same apart rules
+//    No seed: the first dive (weakest team first) usually lands close, and
+//    the greedy/swap stages don't understand blocks.
+//    Throws RulesInfeasibleError when no split satisfies the rules.
+// ---------------------------------------------------------------------------
+export class RulesInfeasibleError extends Error {
+  constructor() {
+    super('rules_infeasible')
+    this.code = 'rules_infeasible'
+  }
+}
+
+export function constrainedAssign(players, numTeams, rules = {}, options = {}) {
+  const index = new Map(players.map((p, i) => [p.id, i]))
+  const present = (ids) => [...new Set(ids)].filter((id) => index.has(id)).map((id) => index.get(id))
+  const together = (rules.together ?? []).map(present).filter((g) => g.length >= 2)
+  const apart = (rules.apart ?? []).map(present).filter((g) => g.length >= 2)
+  if (together.length === 0 && apart.length === 0) return exactAssign(players, numTeams, options)
+
+  const nodeLimit = options.nodeLimit ?? DEFAULT_NODE_LIMIT
+  const caps = teamCapacities(players.length, numTeams)
+
+  // Union-find over "together" rules → blocks.
+  const parent = players.map((_, i) => i)
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])))
+  for (const g of together) for (const i of g) parent[find(i)] = find(g[0])
+  const members = new Map()
+  players.forEach((_, i) => {
+    const root = find(i)
+    if (!members.has(root)) members.set(root, [])
+    members.get(root).push(i)
+  })
+
+  const apartOf = players.map(() => [])
+  apart.forEach((g, r) => g.forEach((i) => apartOf[i].push(r)))
+
+  const blocks = [...members.values()].map((m) => {
+    const rulesHere = m.flatMap((i) => apartOf[i])
+    // Two players who must be together AND apart: impossible.
+    if (new Set(rulesHere).size !== rulesHere.length) throw new RulesInfeasibleError()
+    return { members: m, size: m.length, units: m.reduce((a, i) => a + toUnits(players[i].ranking), 0), apart: rulesHere }
+  })
+  if (blocks.some((b) => b.size > Math.max(...caps))) throw new RulesInfeasibleError()
+  if (apart.some((g) => g.length > numTeams)) throw new RulesInfeasibleError()
+
+  // Biggest blocks first: they are the hardest to place (fail early).
+  blocks.sort((a, b) => b.size - a.size || b.units - a.units)
+
+  // topFrom[idx][k] = sum of the k strongest players in blocks idx..end.
+  const topFrom = blocks.map((_, idx) => {
+    const rest = blocks
+      .slice(idx)
+      .flatMap((b) => b.members.map((i) => toUnits(players[i].ranking)))
+      .sort((a, b) => b - a)
+    const prefix = [0]
+    for (const u of rest) prefix.push(prefix[prefix.length - 1] + u)
+    return prefix
+  })
+  topFrom.push([0])
+
+  const allUnits = players.map((p) => toUnits(p.ranking))
+  const total = allUnits.reduce((a, b) => a + b, 0)
+  const average = total / numTeams
+  const step = allUnits.reduce(gcd, 0) || 1
+  const floor = (total / step) % numTeams === 0 ? 0 : step
+
+  const sums = new Array(numTeams).fill(0)
+  const counts = new Array(numTeams).fill(0)
+  const apartCount = Array.from({ length: numTeams }, () => new Array(apart.length).fill(0))
+  const assignment = new Array(blocks.length)
+  let bestSpread = Infinity
+  let bestAssignment = null
+  let nodes = 0
+  let aborted = false
+  const done = () => bestSpread <= floor || aborted
+
+  function lowerBound(idx) {
+    let curMax = -Infinity
+    let minUpper = Infinity
+    const top = topFrom[idx]
+    for (let t = 0; t < numTeams; t++) {
+      if (sums[t] > curMax) curMax = sums[t]
+      const room = Math.min(caps[t] - counts[t], top.length - 1)
+      const upper = sums[t] + top[room]
+      if (upper < minUpper) minUpper = upper
+    }
+    return Math.max(curMax, average) - Math.min(minUpper, average)
+  }
+
+  function dfs(idx) {
+    if (done()) return
+    if (++nodes > nodeLimit) {
+      aborted = true
+      return
+    }
+    if (idx === blocks.length) {
+      const s = Math.max(...sums) - Math.min(...sums)
+      if (s < bestSpread) {
+        bestSpread = s
+        bestAssignment = [...assignment]
+      }
+      return
+    }
+    if (lowerBound(idx) > bestSpread - step) return
+
+    const block = blocks[idx]
+    const order = [...Array(numTeams).keys()].sort((a, b) => sums[a] - sums[b])
+    const tried = new Set()
+    for (const t of order) {
+      if (counts[t] + block.size > caps[t]) continue
+      if (block.apart.some((r) => apartCount[t][r] > 0)) continue
+      const key = `${sums[t]}|${counts[t]}|${caps[t]}|${apartCount[t].join('')}`
+      if (tried.has(key)) continue
+      tried.add(key)
+
+      assignment[idx] = t
+      sums[t] += block.units
+      counts[t] += block.size
+      for (const r of block.apart) apartCount[t][r]++
+      dfs(idx + 1)
+      sums[t] -= block.units
+      counts[t] -= block.size
+      for (const r of block.apart) apartCount[t][r]--
+      if (done()) return
+    }
+  }
+
+  seedBySwaps()
+  dfs(0)
+  if (!bestAssignment) throw new RulesInfeasibleError()
+
+  // Seed = greedy over blocks (weakest team that can take it), then swaps of
+  // same-size blocks while they lower the spread. A good bound from the very
+  // first node is what makes the search fast; without it the worst case on
+  // 24 players was over a second.
+  function seedBySwaps() {
+    const team = new Array(blocks.length)
+    const s = new Array(numTeams).fill(0)
+    const c = new Array(numTeams).fill(0)
+    const a = Array.from({ length: numTeams }, () => new Array(apart.length).fill(0))
+    const fits = (b, t) => c[t] + b.size <= caps[t] && b.apart.every((r) => a[t][r] === 0)
+    for (let idx = 0; idx < blocks.length; idx++) {
+      const b = blocks[idx]
+      let best = -1
+      for (let t = 0; t < numTeams; t++) if (fits(b, t) && (best === -1 || s[t] < s[best])) best = t
+      if (best === -1) return // greedy got stuck; the search will still find a split if one exists
+      team[idx] = best
+      s[best] += b.units
+      c[best] += b.size
+      for (const r of b.apart) a[best][r]++
+    }
+
+    const swapOk = (x, y) => {
+      const bx = blocks[x]
+      const by = blocks[y]
+      const tx = team[x]
+      const ty = team[y]
+      // After the swap, neither block may meet a rule-mate in its new team.
+      const clash = (b, t, leaving) => b.apart.some((r) => a[t][r] - (leaving.apart.includes(r) ? 1 : 0) > 0)
+      return !clash(bx, ty, by) && !clash(by, tx, bx)
+    }
+    for (;;) {
+      let bestMove = null
+      let bestScore = objective(s)
+      for (let x = 0; x < blocks.length; x++) {
+        for (let y = x + 1; y < blocks.length; y++) {
+          if (team[x] === team[y] || blocks[x].size !== blocks[y].size) continue
+          const delta = blocks[x].units - blocks[y].units
+          if (delta === 0 || !swapOk(x, y)) continue
+          s[team[x]] -= delta
+          s[team[y]] += delta
+          const score = objective(s)
+          s[team[x]] += delta
+          s[team[y]] -= delta
+          if (isBetter(score, bestScore)) {
+            bestScore = score
+            bestMove = [x, y, delta]
+          }
+        }
+      }
+      if (!bestMove) break
+      const [x, y, delta] = bestMove
+      const tx = team[x]
+      const ty = team[y]
+      s[tx] -= delta
+      s[ty] += delta
+      for (const r of blocks[x].apart) (a[tx][r]--, a[ty][r]++)
+      for (const r of blocks[y].apart) (a[ty][r]--, a[tx][r]++)
+      team[x] = ty
+      team[y] = tx
+    }
+    bestSpread = Math.max(...s) - Math.min(...s)
+    bestAssignment = team
+  }
+
+  const groups = Array.from({ length: numTeams }, () => [])
+  bestAssignment.forEach((t, idx) => blocks[idx].members.forEach((i) => groups[t].push(players[i])))
+  return { teams: finalize(groups), optimal: !aborted, nodes }
+}
+
 /**
  * Random order of teams and of players inside each team. Every strategy above
  * builds teams strongest-first, so the raw order would leak who is rated
@@ -256,7 +470,8 @@ export function shuffleTeams(teams, random = Math.random) {
 /**
  * Public entry point used by the UI: best split we can find within budget.
  * Returns [{ players, sum }] — same shape as every strategy above.
+ * options.rules = { together, apart } (see constrainedAssign).
  */
 export function balanceTeams(players, numTeams, options = {}) {
-  return exactAssign(players, numTeams, options).teams
+  return constrainedAssign(players, numTeams, options.rules, options).teams
 }

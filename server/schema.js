@@ -6,6 +6,8 @@
 //     players from two different groups
 //   • a player can't rate themselves, ratings are whole numbers 1–5
 //   • names are unique per group, case-insensitively
+//   • a team rule (together / apart) can only name players of its own group
+//     (same composite-FK trick as votes)
 //   • only token *hashes* are stored
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS groups (
@@ -44,6 +46,23 @@ CREATE TABLE IF NOT EXISTS votes (
 );
 
 CREATE INDEX IF NOT EXISTS votes_ratee ON votes (ratee_id);
+
+CREATE TABLE IF NOT EXISTS rules (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id   uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  kind       text NOT NULL CHECK (kind IN ('together', 'apart')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (group_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS rule_players (
+  group_id  uuid NOT NULL,
+  rule_id   uuid NOT NULL,
+  player_id uuid NOT NULL,
+  PRIMARY KEY (rule_id, player_id),
+  FOREIGN KEY (group_id, rule_id) REFERENCES rules(group_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (group_id, player_id) REFERENCES players(group_id, id) ON DELETE CASCADE
+);
 `
 
 /** Split into single statements (Neon's HTTP driver runs one at a time). */

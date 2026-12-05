@@ -35,6 +35,9 @@ possible.
   name once and gets a private personal link.
 - **Imports the existing ratings.** Paste the current ratings and they act as a
   starting point that new votes gradually refine.
+- **Team rules.** The admin can say who must play together (friends who carpool)
+  or apart (the two best players). Rules apply only to whoever showed up, and
+  the admin sees how much balance they cost.
 - **Admin tools.** Add or import players, edit starting ratings, deactivate
   people who left, and undo a name someone claimed by mistake.
 - **Quick mode.** Balance a one-off game with no group and nothing saved.
@@ -50,7 +53,9 @@ stages:
 1. **Greedy:** strongest player first, always to the currently weakest team.
 2. **Local search:** swap players between teams while it improves the balance.
 3. **Exact search (branch & bound):** proves the best possible split, with
-   pruning that makes it fast in practice.
+   pruning that makes it fast in practice. With rules, players who must be
+   together are merged into one block first, and "apart" becomes a check while
+   searching.
 
 Benchmarked on 300 random rosters per format
 ([full results](docs/benchmarks.md)):
@@ -113,8 +118,10 @@ npm run build      # production build
   player is placed exactly once, team sizes differ by at most 1, and each stage
   is never worse than the one before. The exact solver is checked against a
   brute-force search.
-- **API:** 25 tests run against a real Postgres instance (in memory). They cover
-  permissions, rating and vote privacy, team making, isolation between groups, claiming names, the
+- **Rules:** the together/apart solver is checked against a brute-force search
+  that tries every split, including cases where the rules are impossible.
+- **API:** 30 tests run against a real Postgres instance (in memory). They cover
+  permissions, rating and vote privacy, team making with rules, isolation between groups, claiming names, the
   database's own rules, and the rating formula.
 
 ## Project structure

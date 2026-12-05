@@ -77,6 +77,9 @@ const MESSAGES = {
   admin_only: 'רק מנהל הקבוצה יכול לעשות את זה.',
   player_only: 'צריך לבחור קודם מי אתם.',
   network: 'אין חיבור לשרת. נסו שוב.',
+  rules_infeasible: 'אי אפשר לחלק את מי שנבחר לפי החוקים של הקבוצה (למשל יותר מדי שחקנים שחייבים להיות ביחד). מנהל הקבוצה יכול לשנות את החוקים בלשונית "ניהול".',
+  invalid_rule: 'חוק לא תקין: "ביחד" — 2 עד 6 שחקנים, "בנפרד" — 2 או 3 שחקנים.',
+  too_many_rules: 'הגעתם למספר המקסימלי של חוקים.',
 }
 export const errorMessage = (err) => MESSAGES[err?.code] ?? 'משהו השתבש, נסו שוב.'
 
@@ -113,5 +116,7 @@ export const api = {
   claim: (slug, id) => request('POST', `${g(slug)}/players/${id}/claim`, { slug }),
   resetClaim: (slug, id) => request('DELETE', `${g(slug)}/players/${id}/claim`, { slug }),
   saveVotes: (slug, votes) => request('PUT', `${g(slug)}/votes`, { slug, body: { votes } }),
+  addRule: (slug, kind, playerIds) => request('POST', `${g(slug)}/rules`, { slug, body: { kind, playerIds } }),
+  deleteRule: (slug, id) => request('DELETE', `${g(slug)}/rules/${id}`, { slug }),
   makeTeams: (slug, playerIds, guests) => request('POST', `${g(slug)}/teams`, { slug, body: { playerIds, guests } }),
 }

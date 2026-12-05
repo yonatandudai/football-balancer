@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import fc from 'fast-check'
 import {
   balanceTeams,
+  constrainedAssign,
+  RulesInfeasibleError,
   exactAssign,
   greedyAssign,
   improveBySwaps,
@@ -130,6 +132,109 @@ describe('quality ordering', () => {
       }),
       { numRuns: 150 }
     )
+  })
+})
+
+// Reference with rules: every capacity-respecting assignment, keep those that
+// obey the rules. null = no valid split.
+function bruteForceWithRules(players, numTeams, { together = [], apart = [] }) {
+  const caps = teamCapacities(players.length, numTeams)
+  const team = new Array(players.length)
+  const counts = new Array(numTeams).fill(0)
+  const pos = new Map(players.map((p, i) => [p.id, i]))
+  const present = (g) => g.filter((id) => pos.has(id)).map((id) => pos.get(id))
+  const ok = () =>
+    together.every((g) => new Set(present(g).map((i) => team[i])).size <= 1) &&
+    apart.every((g) => {
+      const ts = present(g).map((i) => team[i])
+      return new Set(ts).size === ts.length
+    })
+  let best = null
+  ;(function go(i) {
+    if (i === players.length) {
+      if (!ok()) return
+      const sums = new Array(numTeams).fill(0)
+      players.forEach((p, j) => (sums[team[j]] += Math.round(p.ranking * 100)))
+      const s = Math.max(...sums) - Math.min(...sums)
+      if (best === null || s < best) best = s
+      return
+    }
+    for (let t = 0; t < numTeams; t++) {
+      if (counts[t] === caps[t]) continue
+      team[i] = t
+      counts[t]++
+      go(i + 1)
+      counts[t]--
+    }
+  })(0)
+  return best === null ? null : best / 100
+}
+
+const teamOf = (teams) => new Map(teams.flatMap((t, i) => t.players.map((p) => [p.id, i])))
+
+describe('rules (together / apart)', () => {
+  // Rules may mention ids that aren't playing tonight (p20+).
+  const idArb = fc.integer({ min: 0, max: 11 }).map((i) => `p${i}`)
+  const ruleArb = fc.uniqueArray(idArb, { minLength: 2, maxLength: 3 })
+  const rulesCaseArb = fc.record({
+    numTeams: fc.integer({ min: 2, max: 3 }),
+    rankings: fc.array(rankingArb, { minLength: 2, maxLength: 9 }),
+    together: fc.array(ruleArb, { maxLength: 2 }),
+    apart: fc.array(ruleArb, { maxLength: 2 }),
+  })
+
+  it('matches brute force: same best spread, or both find it impossible', () => {
+    fc.assert(
+      fc.property(rulesCaseArb, ({ numTeams, rankings, together, apart }) => {
+        const players = roster(rankings)
+        const expected = bruteForceWithRules(players, numTeams, { together, apart })
+        if (expected === null) {
+          expect(() => constrainedAssign(players, numTeams, { together, apart })).toThrow(RulesInfeasibleError)
+          return
+        }
+        const { teams, optimal } = constrainedAssign(players, numTeams, { together, apart })
+        expect(optimal).toBe(true)
+        expect(spread(teams)).toBe(expected)
+
+        const where = teamOf(teams)
+        for (const g of together) expect(new Set(g.filter((id) => where.has(id)).map((id) => where.get(id))).size).toBeLessThanOrEqual(1)
+        for (const g of apart) {
+          const ts = g.filter((id) => where.has(id)).map((id) => where.get(id))
+          expect(new Set(ts).size).toBe(ts.length)
+        }
+        const sizes = teams.map((t) => t.players.length)
+        expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
+        expect([...where.keys()].sort()).toEqual(players.map((p) => p.id).sort())
+      }),
+      { numRuns: 300 }
+    )
+  })
+
+  it('keeps a trio together and two stars apart in a full 15-player game', () => {
+    const players = roster([4.6, 4.3, 4.1, 3.9, 3.8, 3.6, 3.5, 3.3, 3.2, 3.0, 2.9, 2.7, 2.5, 2.3, 2.1])
+    const rules = { together: [['p0', 'p1', 'p14']], apart: [['p2', 'p3']] }
+    const { teams, optimal } = constrainedAssign(players, 3, rules)
+    const where = teamOf(teams)
+    expect(where.get('p0')).toBe(where.get('p1'))
+    expect(where.get('p1')).toBe(where.get('p14'))
+    expect(where.get('p2')).not.toBe(where.get('p3'))
+    expect(optimal).toBe(true)
+  })
+
+  it('reports impossible rules', () => {
+    const players = roster([3, 3, 3, 3, 3, 3])
+    // 3 together but teams of 2
+    expect(() => constrainedAssign(players, 3, { together: [['p0', 'p1', 'p2']] })).toThrow(RulesInfeasibleError)
+    // together and apart at the same time
+    expect(() => constrainedAssign(players, 3, { together: [['p0', 'p1']], apart: [['p0', 'p1']] })).toThrow(RulesInfeasibleError)
+    // 4 players apart but only 3 teams
+    expect(() => constrainedAssign(players, 3, { apart: [['p0', 'p1', 'p2', 'p3']] })).toThrow(RulesInfeasibleError)
+  })
+
+  it('ignores rules whose players are absent, and no rules = plain exact', () => {
+    const players = roster([5, 1.5, 3, 2.5, 4, 4, 4, 3.5, 1])
+    const r = constrainedAssign(players, 3, { together: [['p0', 'x-absent']], apart: [['y', 'z']] })
+    expect(spread(r.teams)).toBe(0)
   })
 })
 

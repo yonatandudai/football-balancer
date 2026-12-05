@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { buildWhatsAppMessage, copyToClipboard } from '../whatsapp.js'
 import { spread } from '../balance.js'
 
-export default function TeamsResult({ teams, children }) {
+export default function TeamsResult({ teams, spreadWithoutRules, children }) {
   const [gameTime, setGameTime] = useState('20:00')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
@@ -41,7 +41,12 @@ export default function TeamsResult({ teams, children }) {
           </div>
         ))}
       </div>
-      {showRatings && <p className="hint">הפרש בין הקבוצה החזקה לחלשה: {spread(teams).toFixed(2)}</p>}
+      {showRatings && (
+        <p className="hint">
+          הפרש בין הקבוצה החזקה לחלשה: {spread(teams).toFixed(2)}
+          {spreadWithoutRules != null && ` (בלי החוקים: ${spreadWithoutRules.toFixed(2)})`}
+        </p>
+      )}
 
       <div className="export-section">
         <div className="export-time-row">
