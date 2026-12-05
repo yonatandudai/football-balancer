@@ -26,8 +26,12 @@ possible.
 ## Features
 
 - **Fair teams in one tap.** Tick who showed up tonight (add one-off guests if
-  needed), and get 3 teams whose rating totals are as close as possible. Team
+  needed), and get teams whose rating totals are as close as possible. Team
   sizes differ by at most one.
+- **Any team sport.** Football, basketball, volleyball or other; 2–4 teams per
+  game; an optional venue for the WhatsApp message.
+- **Explains itself.** A short "how it works" for new visitors (different for
+  admins and players) and a first-steps checklist for a new admin.
 - **Anonymous peer ratings.** Each player rates the others 1–5. Nobody sees who
   voted what, and only the admin sees the averages. Players just pick who
   showed up; teams come back in random order with no ratings attached.
@@ -123,7 +127,7 @@ npm run build      # production build
   brute-force search.
 - **Rules:** the together/apart solver is checked against a brute-force search
   that tries every split, including cases where the rules are impossible.
-- **API:** 32 tests run against a real Postgres instance (in memory). They cover
+- **API:** 36 tests run against a real Postgres instance (in memory). They cover
   permissions, rating and vote privacy, team making with rules, isolation between groups, claiming names, the
   database's own rules, and the rating formula.
 

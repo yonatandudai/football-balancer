@@ -334,6 +334,50 @@ describe('team rules', () => {
   })
 })
 
+describe('sport, number of teams, place', () => {
+  const eight = Array.from({ length: 8 }, (_, i) => ({ name: `P${i}`, rating: 2 + i * 0.25 }))
+
+  it('existing-style groups default to football, 3 teams, no place', async () => {
+    const { slug } = await newGroup()
+    expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ sport: 'football', numTeams: 3, place: null })
+  })
+
+  it('a basketball group with 2 teams makes 2 teams', async () => {
+    const res = await call('POST', '/groups', { body: { name: 'Hoops', sport: 'basketball', numTeams: 2, players: eight } })
+    expect(res.status).toBe(201)
+    const { slug } = res.body
+    const group = (await call('GET', `/groups/${slug}`)).body
+    expect(group.group).toMatchObject({ sport: 'basketball', numTeams: 2 })
+    const teams = (await call('POST', `/groups/${slug}/teams`, { body: { playerIds: group.players.map((p) => p.id) } })).body.teams
+    expect(teams.map((t) => t.players.length)).toEqual([4, 4])
+  })
+
+  it('the admin can change sport, team count and place', async () => {
+    const { slug, admin, id } = await newGroup(eight)
+    const patch = (body, auth = { admin }) => call('PATCH', `/groups/${slug}`, { ...auth, body })
+    expect((await patch({ numTeams: 4 }, {})).status).toBe(403)
+    expect((await patch({ sport: 'chess' })).body.error).toBe('invalid_setting')
+    expect((await patch({ numTeams: 5 })).body.error).toBe('invalid_setting')
+    expect((await patch({})).body.error).toBe('nothing_to_update')
+
+    expect((await patch({ sport: 'volleyball', numTeams: 4, place: '  אולם הספורט ' })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ sport: 'volleyball', numTeams: 4, place: 'אולם הספורט' })
+    const teams = (await call('POST', `/groups/${slug}/teams`, { body: { playerIds: Object.values(id) } })).body.teams
+    expect(teams).toHaveLength(4)
+
+    expect((await patch({ place: '' })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`)).body.group.place).toBeNull()
+  })
+
+  it('apart rules are limited by the team count', async () => {
+    const { slug, admin, id } = await newGroup(eight)
+    await call('PATCH', `/groups/${slug}`, { admin, body: { numTeams: 2 } })
+    const rule = (ids) => call('POST', `/groups/${slug}/rules`, { admin, body: { kind: 'apart', playerIds: ids } })
+    expect((await rule([id.P0, id.P1, id.P2])).body.error).toBe('invalid_rule')
+    expect((await rule([id.P0, id.P1])).status).toBe(201)
+  })
+})
+
 describe('variety setting', () => {
   const fifteen = Array.from({ length: 15 }, (_, i) => ({ name: `P${String(i).padStart(2, '0')}`, rating: 4.6 - i * 0.17 }))
   const splitKey = (teams) =>

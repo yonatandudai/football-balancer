@@ -2,10 +2,12 @@ const TEAM_EXPORT_LABELS = [
   { color: 'ירוק', emoji: '🟢' },
   { color: 'כחול', emoji: '🔵' },
   { color: 'אדום', emoji: '🔴' },
+  { color: 'צהוב', emoji: '🟡' },
 ]
 
-export function buildWhatsAppMessage(teams, gameTime) {
-  const header = `כוחות להיום ב-${gameTime} בגולבול ⚽🔥`
+/** place: venue name, written after "ב" (e.g. "גולבול" → "בגולבול"); optional. */
+export function buildWhatsAppMessage(teams, gameTime, { emoji = '⚽', place = null } = {}) {
+  const header = `כוחות להיום ב-${gameTime}${place ? ` ב${place}` : ''} ${emoji}🔥`
   const teamBlocks = teams.map((team, i) => {
     const label = TEAM_EXPORT_LABELS[i] ?? TEAM_EXPORT_LABELS[TEAM_EXPORT_LABELS.length - 1]
     const title = `קבוצה ${i + 1}- ${label.color}${label.emoji}:`

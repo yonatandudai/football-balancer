@@ -19,7 +19,7 @@ import { Hono } from 'hono'
 import { createHash, randomBytes } from 'node:crypto'
 import { blendedRating, MAX_VOTE, MIN_VOTE } from '../src/rating.js'
 import { balanceTeams, exactAssign, RulesInfeasibleError, shuffleTeams, spread } from '../src/balance.js'
-import { NUM_TEAMS } from '../src/constants.js'
+import { DEFAULT_NUM_TEAMS, DEFAULT_SPORT, SPORTS, TEAM_COUNTS } from '../src/sports.js'
 
 const MAX_PLAYERS_PER_REQUEST = 80
 const MAX_TOGETHER = 6
@@ -73,6 +73,18 @@ function parsePlayerList(list) {
   })
 }
 
+function cleanSport(value) {
+  if (value === undefined) return DEFAULT_SPORT
+  if (!Object.hasOwn(SPORTS, value)) fail(400, 'invalid_setting', 'sport')
+  return value
+}
+
+function cleanNumTeams(value) {
+  if (value === undefined) return DEFAULT_NUM_TEAMS
+  if (!TEAM_COUNTS.includes(value)) fail(400, 'invalid_setting', 'numTeams')
+  return value
+}
+
 async function readJson(c) {
   try {
     return await c.req.json()
@@ -97,7 +109,8 @@ export function createApp({ db }) {
   /** Load the group by slug and work out who is calling. */
   async function context(c) {
     const [group] = await db.query(
-      'SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units FROM groups WHERE slug = $1',
+      `SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units, sport, num_teams, place
+       FROM groups WHERE slug = $1`,
       [c.req.param('slug')]
     )
     if (!group) fail(404, 'group_not_found')
@@ -130,17 +143,19 @@ export function createApp({ db }) {
     const body = await readJson(c)
     const name = cleanName(body?.name, 60, 'group')
     const players = parsePlayerList(body?.players ?? [])
+    const sport = cleanSport(body?.sport)
+    const numTeams = cleanNumTeams(body?.numTeams)
     const slug = newSlug()
     const adminToken = newToken()
 
     await db.query(
       `WITH g AS (
-         INSERT INTO groups (slug, name, admin_token_hash) VALUES ($1, $2, $3) RETURNING id
+         INSERT INTO groups (slug, name, admin_token_hash, sport, num_teams) VALUES ($1, $2, $3, $6, $7) RETURNING id
        )
        INSERT INTO players (group_id, name, baseline_units)
        SELECT g.id, t.name, t.baseline
        FROM g, unnest($4::text[], $5::smallint[]) AS t(name, baseline)`,
-      [slug, name, hashToken(adminToken), players.map((p) => p.name), players.map((p) => p.baseline)]
+      [slug, name, hashToken(adminToken), players.map((p) => p.name), players.map((p) => p.baseline), sport, numTeams]
     )
     return c.json({ slug, adminToken }, 201)
   })
@@ -221,6 +236,9 @@ export function createApp({ db }) {
         name: ctx.group.name,
         baselineWeight: ctx.group.baseline_weight,
         varietyMargin: ctx.group.variety_units / 100,
+        sport: ctx.group.sport,
+        numTeams: ctx.group.num_teams,
+        place: ctx.group.place,
       },
       isAdmin: ctx.isAdmin,
       me,
@@ -239,8 +257,9 @@ export function createApp({ db }) {
     const ids = body?.playerIds ?? []
     const guests = body?.guests ?? []
     if (!Array.isArray(ids) || !Array.isArray(guests)) fail(400, 'invalid_players')
+    const numTeams = ctx.group.num_teams
     const total = ids.length + guests.length
-    if (total < NUM_TEAMS || total > MAX_PLAYERS_PER_REQUEST) fail(400, 'invalid_players')
+    if (total < numTeams || total > MAX_PLAYERS_PER_REQUEST) fail(400, 'invalid_players')
 
     const roster = new Map((await ratedPlayers(ctx.group)).filter((p) => p.active).map((p) => [p.id, p]))
     if (new Set(ids).size !== ids.length) fail(400, 'invalid_players')
@@ -261,7 +280,7 @@ export function createApp({ db }) {
     const byKind = (kind) => rules.filter((r) => r.kind === kind).map((r) => r.playerIds)
     let balanced
     try {
-      balanced = balanceTeams(pool, NUM_TEAMS, {
+      balanced = balanceTeams(pool, numTeams, {
         rules: { together: byKind('together'), apart: byKind('apart') },
         margin: ctx.group.variety_units / 100,
       })
@@ -276,19 +295,41 @@ export function createApp({ db }) {
         players: t.players.map((p) => ({ id: p.id, name: p.name, ...(ctx.isAdmin && { ranking: p.ranking }) })),
         ...(ctx.isAdmin && { sum: t.sum }),
       })),
-      ...(ctx.isAdmin && rules.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, NUM_TEAMS).teams) }),
+      ...(ctx.isAdmin && rules.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, numTeams).teams) }),
     })
   })
 
-  // Group settings (admin): { varietyMargin: 0–1 }. 0 = most balanced split,
-  // the same every time; > 0 = a random split within best + margin.
+  // Group settings (admin), any subset of:
+  //   varietyMargin: 0–1   0 = most balanced split, the same every time;
+  //                        > 0 = a random split within best + margin
+  //   sport, numTeams      see src/sports.js
+  //   place: string | null venue for the WhatsApp message
   app.patch('/groups/:slug', async (c) => {
     const ctx = await context(c)
     requireAdmin(ctx)
     const body = await readJson(c)
-    const units = Math.round(Number(body?.varietyMargin) * 100)
-    if (typeof body?.varietyMargin !== 'number' || !(units >= 0 && units <= 100)) fail(400, 'invalid_setting')
-    await db.query('UPDATE groups SET variety_units = $1 WHERE id = $2', [units, ctx.group.id])
+    if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'invalid_body')
+
+    const sets = []
+    const params = [ctx.group.id]
+    const set = (column, value) => {
+      params.push(value)
+      sets.push(`${column} = $${params.length}`)
+    }
+    if ('varietyMargin' in body) {
+      const units = Math.round(Number(body.varietyMargin) * 100)
+      if (typeof body.varietyMargin !== 'number' || !(units >= 0 && units <= 100)) fail(400, 'invalid_setting', 'varietyMargin')
+      set('variety_units', units)
+    }
+    if ('sport' in body) set('sport', cleanSport(body.sport ?? null))
+    if ('numTeams' in body) set('num_teams', cleanNumTeams(body.numTeams ?? null))
+    if ('place' in body) {
+      const empty = body.place === null || (typeof body.place === 'string' && body.place.trim() === '')
+      set('place', empty ? null : cleanName(body.place, 40, 'place'))
+    }
+    if (sets.length === 0) fail(400, 'nothing_to_update')
+
+    await db.query(`UPDATE groups SET ${sets.join(', ')} WHERE id = $1`, params)
     return c.json({ ok: true })
   })
 
@@ -302,7 +343,9 @@ export function createApp({ db }) {
     const kind = body?.kind
     if (kind !== 'together' && kind !== 'apart') fail(400, 'invalid_rule')
     const ids = body?.playerIds
-    const max = kind === 'together' ? MAX_TOGETHER : NUM_TEAMS
+    // Checked against the current team count; if the admin later lowers it,
+    // team making answers rules_infeasible, which says what to fix.
+    const max = kind === 'together' ? MAX_TOGETHER : ctx.group.num_teams
     if (!Array.isArray(ids) || ids.length < 2 || ids.length > max) fail(400, 'invalid_rule')
     if (!ids.every((id) => typeof id === 'string' && UUID_RE.test(id)) || new Set(ids).size !== ids.length) {
       fail(400, 'invalid_rule')

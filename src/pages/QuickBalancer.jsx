@@ -2,10 +2,11 @@
 // Nothing is saved.
 import { useState } from 'react'
 import { balanceTeams, shuffleTeams } from '../balance.js'
-import { NUM_TEAMS } from '../constants.js'
+import { DEFAULT_NUM_TEAMS, DEFAULT_SPORT, sportOf } from '../sports.js'
 import TeamsResult from '../components/TeamsResult.jsx'
+import OptionChips, { sportOptions, teamCountOptions } from '../components/OptionChips.jsx'
 
-const TEAM_SIZE_OPTIONS = [4, 5, 6, 7]
+const TEAM_SIZE_OPTIONS = [3, 4, 5, 6, 7]
 const MIN_RANKING = 1
 const MAX_RANKING = 5
 
@@ -19,20 +20,27 @@ function makeEmptyPlayers(count) {
 
 export default function QuickBalancer() {
   const [stage, setStage] = useState('setup') // 'setup' | 'grid' | 'results'
+  const [sport, setSport] = useState(DEFAULT_SPORT)
+  const [numTeams, setNumTeams] = useState(DEFAULT_NUM_TEAMS)
   const [teamSize, setTeamSize] = useState(5)
-  const [totalPlayers, setTotalPlayers] = useState(5 * NUM_TEAMS)
+  const [totalPlayers, setTotalPlayers] = useState(5 * DEFAULT_NUM_TEAMS)
   const [players, setPlayers] = useState([])
   const [teams, setTeams] = useState(null)
   const [error, setError] = useState('')
 
   function selectTeamSize(size) {
     setTeamSize(size)
-    setTotalPlayers(size * NUM_TEAMS)
+    setTotalPlayers(size * numTeams)
+  }
+
+  function selectNumTeams(n) {
+    setNumTeams(n)
+    setTotalPlayers(teamSize * n)
   }
 
   function startGrid() {
-    if (totalPlayers < NUM_TEAMS) {
-      setError(`צריך לפחות ${NUM_TEAMS} שחקנים.`)
+    if (totalPlayers < numTeams) {
+      setError(`צריך לפחות ${numTeams} שחקנים.`)
       return
     }
     setError('')
@@ -58,7 +66,7 @@ export default function QuickBalancer() {
       return
     }
     setError('')
-    setTeams(shuffleTeams(balanceTeams(players.map((p) => ({ ...p, ranking: Number(p.ranking) })), NUM_TEAMS)))
+    setTeams(shuffleTeams(balanceTeams(players.map((p) => ({ ...p, ranking: Number(p.ranking) })), numTeams)))
     setStage('results')
   }
 
@@ -66,6 +74,15 @@ export default function QuickBalancer() {
     return (
       <section className="card">
         <h2>1. בחרו פורמט</h2>
+        <div className="field">
+          <span>ענף</span>
+          <OptionChips options={sportOptions} value={sport} onChange={setSport} label="ענף" />
+        </div>
+        <div className="field">
+          <span>מספר קבוצות</span>
+          <OptionChips options={teamCountOptions} value={numTeams} onChange={selectNumTeams} label="מספר קבוצות" />
+        </div>
+        <span className="field-label">שחקנים בכל קבוצה</span>
         <div className="size-options">
           {TEAM_SIZE_OPTIONS.map((size) => (
             <button
@@ -79,17 +96,17 @@ export default function QuickBalancer() {
         </div>
 
         <div className="total-players-row">
-          <label htmlFor="total-players">מספר שחקנים כולל ({NUM_TEAMS} קבוצות)</label>
+          <label htmlFor="total-players">מספר שחקנים כולל ({numTeams} קבוצות)</label>
           <input
             id="total-players"
             type="number"
-            min={NUM_TEAMS}
+            min={numTeams}
             value={totalPlayers}
             onChange={(e) => setTotalPlayers(Number(e.target.value))}
           />
         </div>
         <p className="hint">
-          ברירת המחדל היא {teamSize} × {NUM_TEAMS} = {teamSize * NUM_TEAMS}. שנו את המספר הכולל אם יש
+          ברירת המחדל היא {teamSize} × {numTeams} = {teamSize * numTeams}. שנו את המספר הכולל אם יש
           עודף או חוסר בשחקנים — הקבוצות יחולקו בצורה שווה ככל האפשר.
         </p>
 
@@ -154,7 +171,7 @@ export default function QuickBalancer() {
   return (
     <section className="card">
       <h2>3. קבוצות מאוזנות</h2>
-      <TeamsResult teams={teams}>
+      <TeamsResult teams={teams} emoji={sportOf(sport).emoji}>
         <button className="secondary-btn" onClick={() => setStage('grid')}>
           → עריכת שחקנים
         </button>

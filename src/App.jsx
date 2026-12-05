@@ -10,8 +10,8 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>מחולל הכוחות ⚽</h1>
-        <p className="subtitle">בנו כוחות מאוזנים לקבוצת הכדורגל שלכם, על בסיס דירוגי השחקנים.</p>
+        <h1>מחולל הכוחות ⚽🏀🏐</h1>
+        <p className="subtitle">בנו כוחות מאוזנים לקבוצת הספורט שלכם, על בסיס דירוגי השחקנים.</p>
       </header>
       {slug ? <GroupPage key={slug} slug={slug} /> : <Home />}
     </div>

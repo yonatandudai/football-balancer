@@ -78,7 +78,7 @@ const MESSAGES = {
   player_only: 'צריך לבחור קודם מי אתם.',
   network: 'אין חיבור לשרת. נסו שוב.',
   rules_infeasible: 'אי אפשר לחלק את מי שנבחר לפי החוקים של הקבוצה (למשל יותר מדי שחקנים שחייבים להיות ביחד). מנהל הקבוצה יכול לשנות את החוקים בלשונית "ניהול".',
-  invalid_rule: 'חוק לא תקין: "ביחד" — 2 עד 6 שחקנים, "בנפרד" — 2 או 3 שחקנים.',
+  invalid_rule: 'חוק לא תקין: "ביחד" — 2 עד 6 שחקנים, "בנפרד" — 2 שחקנים ועד מספר הקבוצות.',
   too_many_rules: 'הגעתם למספר המקסימלי של חוקים.',
   invalid_setting: 'ערך לא תקין.',
 }
@@ -110,7 +110,7 @@ async function request(method, path, { slug, body } = {}) {
 const g = (slug) => `/groups/${encodeURIComponent(slug)}`
 
 export const api = {
-  createGroup: (name, players) => request('POST', '/groups', { body: { name, players } }),
+  createGroup: (group) => request('POST', '/groups', { body: group }),
   getGroup: (slug) => request('GET', g(slug), { slug }),
   addPlayers: (slug, players) => request('POST', `${g(slug)}/players`, { slug, body: { players } }),
   updatePlayer: (slug, id, patch) => request('PATCH', `${g(slug)}/players/${id}`, { slug, body: patch }),

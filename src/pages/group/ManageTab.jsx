@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api, errorMessage, links, tokens } from '../../api.js'
 import { parseRoster } from '../../importParser.js'
 import { LinkBox } from '../../components/CopyButton.jsx'
-import { NUM_TEAMS } from '../../constants.js'
+import OptionChips, { sportOptions, teamCountOptions } from '../../components/OptionChips.jsx'
 
 function ImportPlayers({ slug, reload }) {
   const [text, setText] = useState('')
@@ -101,9 +101,77 @@ function PlayerRow({ slug, player, reload, onError }) {
   )
 }
 
+// Shows until the group is up and running (players added, a few have rated).
+function FirstSteps({ data }) {
+  const steps = [
+    [data.players.length > 0, 'מוסיפים שחקנים (למטה, ב"הוספה / ייבוא שחקנים")'],
+    [data.players.some((p) => p.claimed), 'שולחים לקבוצת הוואטסאפ את "הקישור לקבוצה" — כל שחקן בוחר את השם שלו'],
+    [data.players.filter((p) => p.voteCount > 0).length >= 3, 'השחקנים מדרגים זה את זה בלשונית "דירוג"'],
+  ]
+  if (steps.every(([done]) => done)) return null
+  return (
+    <div className="first-steps">
+      <h3>צעדים ראשונים</h3>
+      <ol className="steps">
+        {steps.map(([done, text]) => (
+          <li key={text} className={done ? 'done' : ''}>
+            {done ? '✅' : '⬜'} {text}
+          </li>
+        ))}
+      </ol>
+      <p className="hint">אחרי זה, ביום המשחק: לשונית "כוחות" → מסמנים מי הגיע → "יצירת קבוצות".</p>
+    </div>
+  )
+}
+
+function GroupSettings({ slug, data, reload }) {
+  const [place, setPlace] = useState(data.group.place ?? '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function save(patch) {
+    setBusy(true)
+    try {
+      await api.updateGroup(slug, patch)
+      setError('')
+      await reload()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <fieldset className="stack plain" disabled={busy}>
+      <h3>הגדרות קבוצה</h3>
+      <div className="field">
+        <span>ענף</span>
+        <OptionChips options={sportOptions} value={data.group.sport} onChange={(sport) => save({ sport })} label="ענף" />
+      </div>
+      <div className="field">
+        <span>מספר קבוצות בכל משחק</span>
+        <OptionChips options={teamCountOptions} value={data.group.numTeams} onChange={(numTeams) => save({ numTeams })} label="מספר קבוצות" />
+      </div>
+      <label className="field">
+        <span>מקום המשחק (לא חובה — מופיע בהודעת הוואטסאפ: "כוחות להיום ב-20:00 ב...")</span>
+        <input
+          type="text"
+          maxLength={40}
+          placeholder="למשל: גולבול"
+          value={place}
+          onChange={(e) => setPlace(e.target.value)}
+          onBlur={() => place.trim() !== (data.group.place ?? '') && save({ place: place.trim() || null })}
+        />
+      </label>
+      {error && <p className="error">{error}</p>}
+    </fieldset>
+  )
+}
+
 const RULE_KINDS = {
-  together: { label: 'ביחד', icon: '🤝', joiner: ' + ', max: 6 },
-  apart: { label: 'בנפרד', icon: '↔️', joiner: ' · ', max: NUM_TEAMS },
+  together: { label: 'ביחד', icon: '🤝', joiner: ' + ' },
+  apart: { label: 'בנפרד', icon: '↔️', joiner: ' · ' },
 }
 
 function Rules({ slug, data, reload }) {
@@ -113,7 +181,8 @@ function Rules({ slug, data, reload }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const nameOf = new Map(data.players.map((p) => [p.id, p.name]))
-  const max = RULE_KINDS[kind].max
+  const maxOf = (k) => (k === 'together' ? 6 : data.group.numTeams)
+  const max = maxOf(kind)
   const candidates = data.players.filter((p) => p.active && p.name.includes(filter.trim()))
 
   function toggle(id) {
@@ -174,7 +243,7 @@ function Rules({ slug, data, reload }) {
             aria-pressed={kind === k}
             onClick={() => {
               setKind(k)
-              setPicked((list) => list.slice(0, RULE_KINDS[k].max))
+              setPicked((list) => list.slice(0, maxOf(k)))
             }}
           >
             {v.icon} {v.label}
@@ -265,6 +334,7 @@ export default function ManageTab({ slug, data, reload }) {
   return (
     <section className="card stack">
       <h2>ניהול הקבוצה</h2>
+      <FirstSteps data={data} />
       <LinkBox
         title="קישור לקבוצה — לשלוח בוואטסאפ"
         link={links.group(slug)}
@@ -277,6 +347,8 @@ export default function ManageTab({ slug, data, reload }) {
       />
 
       <ImportPlayers slug={slug} reload={reload} />
+
+      <GroupSettings slug={slug} data={data} reload={reload} />
 
       <SplitStyle slug={slug} data={data} reload={reload} />
 

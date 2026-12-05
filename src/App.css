@@ -616,3 +616,55 @@ details summary {
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.06);
 }
+
+/* "How it works" + first steps */
+.howto {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.howto summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #95d5b2;
+}
+
+.steps {
+  margin: 0.6rem 0 0.4rem;
+  padding-inline-start: 1.3rem;
+  display: grid;
+  gap: 0.45rem;
+  line-height: 1.5;
+}
+
+.first-steps {
+  border: 1px solid #52b788;
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
+  background: rgba(82, 183, 136, 0.08);
+}
+
+.first-steps .steps {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.first-steps li.done {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.field-label {
+  display: block;
+  margin: 0.75rem 0 0.4rem;
+}
+
+fieldset.plain {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}

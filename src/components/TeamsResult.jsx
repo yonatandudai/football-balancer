@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { buildWhatsAppMessage, copyToClipboard } from '../whatsapp.js'
 import { spread } from '../balance.js'
 
-export default function TeamsResult({ teams, spreadWithoutRules, children }) {
+export default function TeamsResult({ teams, spreadWithoutRules, emoji, place, children }) {
   const [gameTime, setGameTime] = useState('20:00')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const message = buildWhatsAppMessage(teams, gameTime)
+  const message = buildWhatsAppMessage(teams, gameTime, { emoji, place })
   // Group teams for non-admins come without ratings or totals.
   const showRatings = teams.every((t) => t.sum != null)
 

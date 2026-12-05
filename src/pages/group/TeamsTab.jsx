@@ -3,10 +3,12 @@
 import { useState } from 'react'
 import { teamCapacities } from '../../balance.js'
 import { api, errorMessage } from '../../api.js'
-import { NUM_TEAMS } from '../../constants.js'
+import { sportOf } from '../../sports.js'
 import TeamsResult from '../../components/TeamsResult.jsx'
 
-export default function TeamsTab({ slug, players, variety }) {
+export default function TeamsTab({ slug, players, group }) {
+  const numTeams = group.numTeams
+  const variety = group.varietyMargin > 0
   const [selected, setSelected] = useState(() => new Set())
   const [guests, setGuests] = useState([])
   const [guestName, setGuestName] = useState('')
@@ -59,7 +61,12 @@ export default function TeamsTab({ slug, players, variety }) {
     return (
       <section className="card">
         <h2>הכוחות להיום</h2>
-        <TeamsResult teams={teams.teams} spreadWithoutRules={teams.spreadWithoutRules}>
+        <TeamsResult
+          teams={teams.teams}
+          spreadWithoutRules={teams.spreadWithoutRules}
+          emoji={sportOf(group.sport).emoji}
+          place={group.place}
+        >
           <button className="secondary-btn" onClick={() => setTeams(null)}>
             → חזרה לבחירת שחקנים
           </button>
@@ -74,11 +81,14 @@ export default function TeamsTab({ slug, players, variety }) {
     )
   }
 
-  const caps = teamCapacities(poolSize, NUM_TEAMS).filter((c) => c > 0)
+  const caps = teamCapacities(poolSize, numTeams).filter((c) => c > 0)
 
   return (
     <section className="card stack">
       <h2>מי מגיע היום?</h2>
+      <p className="hint">
+        סמנו את מי שהגיע ולחצו "יצירת קבוצות". המערכת מחלקת ל-{numTeams} קבוצות מאוזנות ככל האפשר לפי הדירוגים.
+      </p>
       <div className="row-actions">
         <button className="secondary-btn small" onClick={() => setSelected(new Set(players.map((p) => p.id)))}>
           בחירת כולם
@@ -114,10 +124,10 @@ export default function TeamsTab({ slug, players, variety }) {
       </form>
 
       <p className="hint">
-        נבחרו {poolSize} שחקנים{poolSize >= NUM_TEAMS && ` → ${NUM_TEAMS} קבוצות של ${caps.join(' / ')}`}
+        נבחרו {poolSize} שחקנים{poolSize >= numTeams && ` → ${numTeams} קבוצות של ${caps.join(' / ')}`}
       </p>
       {error && <p className="error">{error}</p>}
-      <button className="primary-btn" disabled={poolSize < NUM_TEAMS || busy} onClick={generate}>
+      <button className="primary-btn" disabled={poolSize < numTeams || busy} onClick={generate}>
         {busy ? 'מחלק…' : 'יצירת קבוצות'}
       </button>
     </section>

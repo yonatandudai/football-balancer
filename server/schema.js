@@ -24,6 +24,15 @@ CREATE TABLE IF NOT EXISTS groups (
 ALTER TABLE groups ADD COLUMN IF NOT EXISTS variety_units smallint NOT NULL DEFAULT 0
   CHECK (variety_units BETWEEN 0 AND 100);
 
+-- Group settings added after launch (existing groups keep football, 3 teams).
+-- place = venue shown in the WhatsApp message ("... at 20:00 at <place>").
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS sport text NOT NULL DEFAULT 'football'
+  CHECK (sport IN ('football', 'basketball', 'volleyball', 'other'));
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS num_teams smallint NOT NULL DEFAULT 3
+  CHECK (num_teams BETWEEN 2 AND 4);
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS place text
+  CHECK (length(place) BETWEEN 1 AND 40);
+
 CREATE TABLE IF NOT EXISTS players (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   group_id         uuid NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
