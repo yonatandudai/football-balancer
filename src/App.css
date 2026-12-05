@@ -668,3 +668,21 @@ fieldset.plain {
   margin: 0;
   min-width: 0;
 }
+
+/* Install as an app */
+.install-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border: 1px dashed #52b788;
+  border-radius: 12px;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1rem;
+  line-height: 1.5;
+}
+
+.install-box > span {
+  flex: 1 1 16rem;
+}

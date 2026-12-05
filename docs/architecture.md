@@ -33,6 +33,17 @@ flowchart LR
   order would hint at who is rated higher.
 - **Quick mode** (no group, ratings typed by the user) still balances in the
   browser, since there's nothing to hide.
+- **PWA instead of a native app.** The whole flow starts from a WhatsApp link,
+  and identity *is* a link, so a store app would add an install step and
+  deep-link plumbing for little gain. A manifest + service worker
+  (`public/sw.js`) make it installable and let it open offline:
+  - `/api` is never cached (ratings must be fresh and per-user)
+  - HTML is network-first, with the cache only as an offline fallback, so
+    deploys show up immediately
+  - hashed `/assets` are cache-first, since a hashed URL never changes
+  - iPhone gives an installed web app storage separate from Safari, so the
+    capability tokens don't carry over. A "paste your link" box identifies the
+    device once (also handy on a new phone).
 - **Locally**, the same Hono app is mounted inside the Vite dev server and
   backed by PGlite (Postgres compiled to WASM), so `npm run dev` runs the full
   stack with no accounts. Tests use the same in-memory database.
@@ -53,6 +64,8 @@ erDiagram
     text sport "football | basketball | volleyball | other"
     smallint num_teams "2–4, default 3"
     text place "venue for WhatsApp, nullable"
+    text game_time "HH:MM, default 20:00"
+    text colors "bib colour set key"
   }
   players {
     uuid id PK
@@ -127,7 +140,7 @@ with no baseline gets the plain mean, or 3 if they have no votes.
 
 ## Testing
 - `src/balance.test.js`: property-based invariants plus a brute-force oracle.
-- `server/app.test.js`: 36 API tests against real Postgres (PGlite in memory),
+- `server/app.test.js`: 37 API tests against real Postgres (PGlite in memory),
   covering auth boundaries, privacy (non-admins never receive a rating or a
   rule), server-side team making with rules, cross-group isolation, claim races, DB
   constraints and the rating formula. Caveat: PGlite runs queries one at a time,

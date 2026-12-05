@@ -65,7 +65,9 @@ export default function TeamsTab({ slug, players, group }) {
           teams={teams.teams}
           spreadWithoutRules={teams.spreadWithoutRules}
           emoji={sportOf(group.sport).emoji}
-          place={group.place}
+          defaultPlace={group.place}
+          defaultTime={group.gameTime}
+          colors={group.colors}
         >
           <button className="secondary-btn" onClick={() => setTeams(null)}>
             → חזרה לבחירת שחקנים

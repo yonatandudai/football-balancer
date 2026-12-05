@@ -20,6 +20,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { blendedRating, MAX_VOTE, MIN_VOTE } from '../src/rating.js'
 import { balanceTeams, exactAssign, RulesInfeasibleError, shuffleTeams, spread } from '../src/balance.js'
 import { DEFAULT_NUM_TEAMS, DEFAULT_SPORT, SPORTS, TEAM_COUNTS } from '../src/sports.js'
+import { COLOR_SETS, GAME_TIME_RE } from '../src/teamColors.js'
 
 const MAX_PLAYERS_PER_REQUEST = 80
 const MAX_TOGETHER = 6
@@ -109,7 +110,8 @@ export function createApp({ db }) {
   /** Load the group by slug and work out who is calling. */
   async function context(c) {
     const [group] = await db.query(
-      `SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units, sport, num_teams, place
+      `SELECT id, slug, name, admin_token_hash, baseline_weight, variety_units, sport, num_teams, place,
+              game_time, colors
        FROM groups WHERE slug = $1`,
       [c.req.param('slug')]
     )
@@ -239,6 +241,8 @@ export function createApp({ db }) {
         sport: ctx.group.sport,
         numTeams: ctx.group.num_teams,
         place: ctx.group.place,
+        gameTime: ctx.group.game_time,
+        colors: ctx.group.colors,
       },
       isAdmin: ctx.isAdmin,
       me,
@@ -303,7 +307,11 @@ export function createApp({ db }) {
   //   varietyMargin: 0–1   0 = most balanced split, the same every time;
   //                        > 0 = a random split within best + margin
   //   sport, numTeams      see src/sports.js
-  //   place: string | null venue for the WhatsApp message
+  //   place: string | null default venue for the WhatsApp message
+  //   gameTime: "HH:MM"    default kick-off time for the WhatsApp message
+  //   colors               bib colour set, see src/teamColors.js
+  // (place and time can still be changed per game on the teams screen; that
+  // edit isn't saved)
   app.patch('/groups/:slug', async (c) => {
     const ctx = await context(c)
     requireAdmin(ctx)
@@ -326,6 +334,14 @@ export function createApp({ db }) {
     if ('place' in body) {
       const empty = body.place === null || (typeof body.place === 'string' && body.place.trim() === '')
       set('place', empty ? null : cleanName(body.place, 40, 'place'))
+    }
+    if ('gameTime' in body) {
+      if (typeof body.gameTime !== 'string' || !GAME_TIME_RE.test(body.gameTime)) fail(400, 'invalid_setting', 'gameTime')
+      set('game_time', body.gameTime)
+    }
+    if ('colors' in body) {
+      if (typeof body.colors !== 'string' || !Object.hasOwn(COLOR_SETS, body.colors)) fail(400, 'invalid_setting', 'colors')
+      set('colors', body.colors)
     }
     if (sets.length === 0) fail(400, 'nothing_to_update')
 

@@ -2,8 +2,20 @@
 <html lang="he" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>מחולל הכוחות</title>
+    <meta name="description" content="חלוקה לקבוצות מאוזנות לפי דירוגי השחקנים" />
+
+    <!-- PWA: the manifest makes the site installable (icon, name, full screen). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#1b4332" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+    <!-- iPhone reads its own tags instead of the manifest's icons. -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="כוחות" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body>
     <div id="root"></div>

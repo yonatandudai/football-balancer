@@ -5,6 +5,49 @@ import TeamsTab from './TeamsTab.jsx'
 import RateTab from './RateTab.jsx'
 import ManageTab from './ManageTab.jsx'
 import { sportOf } from '../../sports.js'
+import InstallApp from '../../components/InstallApp.jsx'
+
+// Identify this device by pasting a personal or admin link. Needed in an
+// installed iPhone app (separate storage from Safari) or on a new phone.
+function PasteLink({ slug, onDone }) {
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+
+  function submit(e) {
+    e.preventDefault()
+    let url
+    try {
+      url = new URL(text.trim())
+    } catch {
+      return setError('זה לא נראה כמו קישור.')
+    }
+    const linkSlug = url.pathname.match(/^\/g\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+    const params = new URLSearchParams(url.hash.slice(1))
+    if (linkSlug !== slug) return setError('הקישור שייך לקבוצה אחרת.')
+    if (!params.has('me') && !params.has('admin')) return setError('זה הקישור הכללי של הקבוצה. צריך את הקישור האישי או את קישור המנהל.')
+    if (params.has('me')) tokens.set(slug, 'player', params.get('me'))
+    if (params.has('admin')) tokens.set(slug, 'admin', params.get('admin'))
+    setText('')
+    setError('')
+    onDone()
+  }
+
+  return (
+    <details className="howto">
+      <summary>יש לכם קישור אישי או קישור מנהל?</summary>
+      <form className="stack" onSubmit={submit}>
+        <p className="hint">
+          אם עברתם לטלפון אחר או התקנתם את האפליקציה באייפון, הדביקו כאן את הקישור כדי שהמכשיר יזהה אתכם.
+        </p>
+        <input type="url" dir="ltr" placeholder="https://…/g/…#me=…" value={text} onChange={(e) => setText(e.target.value)} />
+        {error && <p className="error">{error}</p>}
+        <button className="secondary-btn small" disabled={!text.trim()}>
+          זיהוי
+        </button>
+      </form>
+    </details>
+  )
+}
 
 // Opens by itself on the first visit to a group in this browser.
 function GroupHelp({ slug, isAdmin }) {
@@ -100,6 +143,7 @@ export default function GroupPage({ slug }) {
         </h2>
       </div>
       <GroupHelp slug={slug} isAdmin={data.isAdmin} />
+      <InstallApp />
       {notice && <p className="notice">{notice}</p>}
       {error && <p className="error">{error}</p>}
 
@@ -114,6 +158,8 @@ export default function GroupPage({ slug }) {
       {tab === 'teams' && <TeamsTab slug={slug} players={visiblePlayers} group={data.group} />}
       {tab === 'rate' && <RateTab slug={slug} data={data} reload={load} />}
       {tab === 'manage' && data.isAdmin && <ManageTab slug={slug} data={data} reload={load} />}
+
+      {!(data.isAdmin && data.me) && <PasteLink slug={slug} onDone={load} />}
     </>
   )
 }

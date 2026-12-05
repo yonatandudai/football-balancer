@@ -1,16 +1,15 @@
-const TEAM_EXPORT_LABELS = [
-  { color: 'ירוק', emoji: '🟢' },
-  { color: 'כחול', emoji: '🔵' },
-  { color: 'אדום', emoji: '🔴' },
-  { color: 'צהוב', emoji: '🟡' },
-]
+import { colorsOf } from './teamColors.js'
 
-/** place: venue name, written after "ב" (e.g. "גולבול" → "בגולבול"); optional. */
-export function buildWhatsAppMessage(teams, gameTime, { emoji = '⚽', place = null } = {}) {
+/**
+ * place: venue name, written after "ב" (e.g. "גולבול" → "בגולבול"); optional.
+ * colors: colour-set key (src/teamColors.js); team i gets colour i.
+ */
+export function buildWhatsAppMessage(teams, gameTime, { emoji = '⚽', place = null, colors } = {}) {
+  const palette = colorsOf(colors)
   const header = `כוחות להיום ב-${gameTime}${place ? ` ב${place}` : ''} ${emoji}🔥`
   const teamBlocks = teams.map((team, i) => {
-    const label = TEAM_EXPORT_LABELS[i] ?? TEAM_EXPORT_LABELS[TEAM_EXPORT_LABELS.length - 1]
-    const title = `קבוצה ${i + 1}- ${label.color}${label.emoji}:`
+    const label = palette[i] ?? palette[palette.length - 1]
+    const title = `קבוצה ${i + 1}- ${label.name}${label.emoji}:`
     const names = team.players.map((p) => p.name).join('\n')
     return `${title}\n${names}`
   })

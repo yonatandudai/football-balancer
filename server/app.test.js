@@ -369,6 +369,17 @@ describe('sport, number of teams, place', () => {
     expect((await call('GET', `/groups/${slug}`)).body.group.place).toBeNull()
   })
 
+  it('game time and colour set: defaults, change, validation', async () => {
+    const { slug, admin } = await newGroup()
+    const patch = (body) => call('PATCH', `/groups/${slug}`, { admin, body })
+    expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ gameTime: '20:00', colors: 'classic' })
+    expect((await patch({ gameTime: '25:00' })).body.error).toBe('invalid_setting')
+    expect((await patch({ gameTime: '9:30' })).body.error).toBe('invalid_setting')
+    expect((await patch({ colors: 'rainbow' })).body.error).toBe('invalid_setting')
+    expect((await patch({ gameTime: '21:30', colors: 'white' })).status).toBe(200)
+    expect((await call('GET', `/groups/${slug}`)).body.group).toMatchObject({ gameTime: '21:30', colors: 'white' })
+  })
+
   it('apart rules are limited by the team count', async () => {
     const { slug, admin, id } = await newGroup(eight)
     await call('PATCH', `/groups/${slug}`, { admin, body: { numTeams: 2 } })

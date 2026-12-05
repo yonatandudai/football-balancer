@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import { buildWhatsAppMessage, copyToClipboard } from '../whatsapp.js'
 import { spread } from '../balance.js'
+import { colorsOf, DEFAULT_GAME_TIME } from '../teamColors.js'
 
-export default function TeamsResult({ teams, spreadWithoutRules, emoji, place, children }) {
-  const [gameTime, setGameTime] = useState('20:00')
+// defaultTime / defaultPlace come from the group settings; editing them here
+// changes only tonight's message and isn't saved.
+export default function TeamsResult({ teams, spreadWithoutRules, emoji, defaultPlace, defaultTime, colors, children }) {
+  const [gameTime, setGameTime] = useState(defaultTime ?? DEFAULT_GAME_TIME)
+  const [place, setPlace] = useState(defaultPlace ?? '')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
-  const message = buildWhatsAppMessage(teams, gameTime, { emoji, place })
+  const message = buildWhatsAppMessage(teams, gameTime, { emoji, place: place.trim() || null, colors })
+  const palette = colorsOf(colors)
   // Group teams for non-admins come without ratings or totals.
   const showRatings = teams.every((t) => t.sum != null)
 
@@ -25,7 +30,9 @@ export default function TeamsResult({ teams, spreadWithoutRules, emoji, place, c
       <div className="teams-grid">
         {teams.map((team, i) => (
           <div className="team-card" key={i}>
-            <h3>קבוצה {i + 1}</h3>
+            <h3>
+              קבוצה {i + 1} · {palette[i]?.emoji} {palette[i]?.name}
+            </h3>
             <ul>
               {team.players.map((p) => (
                 <li key={p.id}>
@@ -51,7 +58,11 @@ export default function TeamsResult({ teams, spreadWithoutRules, emoji, place, c
       <div className="export-section">
         <div className="export-time-row">
           <label htmlFor="game-time">שעת המשחק</label>
-          <input id="game-time" type="text" value={gameTime} onChange={(e) => setGameTime(e.target.value)} />
+          <input id="game-time" type="time" value={gameTime} onChange={(e) => setGameTime(e.target.value)} />
+        </div>
+        <div className="export-time-row">
+          <label htmlFor="game-place">מקום</label>
+          <input id="game-place" type="text" maxLength={40} placeholder="לא חובה" value={place} onChange={(e) => setPlace(e.target.value)} />
         </div>
         <textarea className="export-preview" dir="rtl" readOnly rows={7 + teams.length} value={message} />
         <button className="primary-btn" onClick={exportToWhatsApp}>

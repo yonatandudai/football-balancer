@@ -13,6 +13,12 @@ describe('buildWhatsAppMessage', () => {
     expect(buildWhatsAppMessage(teams(3), '20:00').split('\n')[0]).toBe('כוחות להיום ב-20:00 ⚽🔥')
   })
 
+  it('uses the chosen colour set', () => {
+    const msg = buildWhatsAppMessage(teams(3), '20:00', { colors: 'white' })
+    expect(msg).toContain('קבוצה 1- לבן⚪:')
+    expect(msg).toContain('קבוצה 3- כתום🟠:')
+  })
+
   it('labels up to 4 teams with different colours', () => {
     const msg = buildWhatsAppMessage(teams(4), '20:00')
     for (const label of ['ירוק🟢', 'כחול🔵', 'אדום🔴', 'צהוב🟡']) expect(msg).toContain(label)

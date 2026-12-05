@@ -5,6 +5,7 @@ import { api, errorMessage, links, tokens } from '../../api.js'
 import { parseRoster } from '../../importParser.js'
 import { LinkBox } from '../../components/CopyButton.jsx'
 import OptionChips, { sportOptions, teamCountOptions } from '../../components/OptionChips.jsx'
+import { COLOR_SETS, describeColors } from '../../teamColors.js'
 
 function ImportPlayers({ slug, reload }) {
   const [text, setText] = useState('')
@@ -126,6 +127,7 @@ function FirstSteps({ data }) {
 
 function GroupSettings({ slug, data, reload }) {
   const [place, setPlace] = useState(data.group.place ?? '')
+  const [gameTime, setGameTime] = useState(data.group.gameTime)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -153,8 +155,27 @@ function GroupSettings({ slug, data, reload }) {
         <span>מספר קבוצות בכל משחק</span>
         <OptionChips options={teamCountOptions} value={data.group.numTeams} onChange={(numTeams) => save({ numTeams })} label="מספר קבוצות" />
       </div>
+      <div className="field">
+        <span>צבעי הקבוצות (גופיות)</span>
+        <OptionChips
+          options={Object.keys(COLOR_SETS).map((key) => [key, describeColors(key, data.group.numTeams)])}
+          value={data.group.colors}
+          onChange={(colors) => save({ colors })}
+          label="צבעי הקבוצות"
+        />
+      </div>
       <label className="field">
-        <span>מקום המשחק (לא חובה — מופיע בהודעת הוואטסאפ: "כוחות להיום ב-20:00 ב...")</span>
+        <span>שעת המשחק הקבועה</span>
+        <input
+          type="time"
+          value={gameTime}
+          onChange={(e) => setGameTime(e.target.value)}
+          onBlur={() => gameTime && gameTime !== data.group.gameTime && save({ gameTime })}
+        />
+      </label>
+      <p className="hint">השעה והמקום הם ברירת מחדל להודעת הוואטסאפ. אפשר לשנות אותם למשחק מסוים במסך הקבוצות, בלי לשנות כאן.</p>
+      <label className="field">
+        <span>מקום המשחק הקבוע (לא חובה)</span>
         <input
           type="text"
           maxLength={40}

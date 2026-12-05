@@ -5,6 +5,7 @@ import { navigate } from '../router.js'
 import QuickBalancer from './QuickBalancer.jsx'
 import { DEFAULT_NUM_TEAMS, DEFAULT_SPORT, SPORTS } from '../sports.js'
 import OptionChips, { sportOptions, teamCountOptions } from '../components/OptionChips.jsx'
+import InstallApp from '../components/InstallApp.jsx'
 
 const REASONS = { name: 'שם לא תקין', rating: 'דירוג מחוץ לטווח 1–5', duplicate: 'שם כפול' }
 
@@ -104,6 +105,7 @@ export default function Home() {
   return (
     <>
       <HowItWorks open={groups.length === 0} />
+      <InstallApp />
       {groups.length > 0 && (
         <section className="card stack">
           <h2>הקבוצות שלי</h2>

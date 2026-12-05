@@ -29,7 +29,10 @@ possible.
   needed), and get teams whose rating totals are as close as possible. Team
   sizes differ by at most one.
 - **Any team sport.** Football, basketball, volleyball or other; 2–4 teams per
-  game; an optional venue for the WhatsApp message.
+  game; bib colour sets; a default kick-off time and venue for the WhatsApp
+  message, which can be changed for a single game.
+- **Installable (PWA).** Add to the home screen on Android or iPhone, opens
+  full-screen like an app, and still opens with no connection. No app store.
 - **Explains itself.** A short "how it works" for new visitors (different for
   admins and players) and a first-steps checklist for a new admin.
 - **Anonymous peer ratings.** Each player rates the others 1–5. Nobody sees who
@@ -127,7 +130,7 @@ npm run build      # production build
   brute-force search.
 - **Rules:** the together/apart solver is checked against a brute-force search
   that tries every split, including cases where the rules are impossible.
-- **API:** 36 tests run against a real Postgres instance (in memory). They cover
+- **API:** 37 tests run against a real Postgres instance (in memory). They cover
   permissions, rating and vote privacy, team making with rules, isolation between groups, claiming names, the
   database's own rules, and the rating formula.
 

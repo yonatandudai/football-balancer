@@ -32,6 +32,12 @@ ALTER TABLE groups ADD COLUMN IF NOT EXISTS num_teams smallint NOT NULL DEFAULT 
   CHECK (num_teams BETWEEN 2 AND 4);
 ALTER TABLE groups ADD COLUMN IF NOT EXISTS place text
   CHECK (length(place) BETWEEN 1 AND 40);
+-- Usual kick-off time and bib colours (src/teamColors.js; the key list is
+-- validated by the API so adding a set needs no migration).
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS game_time text NOT NULL DEFAULT '20:00'
+  CHECK (game_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
+ALTER TABLE groups ADD COLUMN IF NOT EXISTS colors text NOT NULL DEFAULT 'classic'
+  CHECK (length(colors) BETWEEN 1 AND 20);
 
 CREATE TABLE IF NOT EXISTS players (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
