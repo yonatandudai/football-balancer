@@ -273,10 +273,19 @@ export function createApp({ db }) {
       if (!p) fail(400, 'player_not_found', String(id))
       return { id: p.id, name: p.name, ranking: p.rating }
     })
+    // A guest can come as someone's "plus one" (with: a player picked tonight):
+    // that pairing is a together rule for this game only, never saved.
+    const picked = new Set(ids)
+    const guestLinks = []
     guests.forEach((g, i) => {
       const rating = baselineUnits(g?.rating)
       if (rating == null) fail(400, 'invalid_rating')
-      pool.push({ id: `guest-${i}`, name: cleanName(g?.name, 60), ranking: rating / 100 })
+      const id = `guest-${i}`
+      pool.push({ id, name: cleanName(g?.name, 60), ranking: rating / 100 })
+      if (g.with != null) {
+        if (!picked.has(g.with)) fail(400, 'player_not_found', String(g.with))
+        guestLinks.push([id, g.with])
+      }
     })
 
     // The admin's rules apply to everyone's team making; only the admin can
@@ -286,7 +295,7 @@ export function createApp({ db }) {
     let balanced
     try {
       balanced = balanceTeams(pool, numTeams, {
-        rules: { together: byKind('together'), apart: byKind('apart') },
+        rules: { together: [...byKind('together'), ...guestLinks], apart: byKind('apart') },
         margin: ctx.group.variety_units / 100,
       })
     } catch (err) {
@@ -300,7 +309,7 @@ export function createApp({ db }) {
         players: t.players.map((p) => ({ id: p.id, name: p.name, ...(ctx.isAdmin && { ranking: p.ranking }) })),
         ...(ctx.isAdmin && { sum: t.sum }),
       })),
-      ...(ctx.isAdmin && rules.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, numTeams).teams) }),
+      ...(ctx.isAdmin && rules.length + guestLinks.length > 0 && { spreadWithoutRules: spread(exactAssign(pool, numTeams).teams) }),
     })
   })
 

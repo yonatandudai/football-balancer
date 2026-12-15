@@ -13,6 +13,7 @@ export default function TeamsTab({ slug, players, group }) {
   const [guests, setGuests] = useState([])
   const [guestName, setGuestName] = useState('')
   const [guestRating, setGuestRating] = useState('3')
+  const [guestWith, setGuestWith] = useState('')
   const [teams, setTeams] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,10 +36,16 @@ export default function TeamsTab({ slug, players, group }) {
     const rating = Number(guestRating)
     if (!name) return setError('תנו שם לאורח.')
     if (!(rating >= 1 && rating <= 5)) return setError('דירוג אורח בין 1 ל-5.')
-    setGuests((g) => [...g, { key: `guest-${Date.now()}`, name: `${name} (אורח)`, rating }])
+    // with: the player who brought them; they'll be on the same team tonight.
+    const host = chosen.find((p) => String(p.id) === guestWith)
+    setGuests((g) => [...g, { key: `guest-${Date.now()}`, name: `${name} (אורח)`, rating, with: host?.id ?? null }])
     setGuestName('')
+    setGuestWith('')
     setError('')
   }
+
+  // A plus-one only counts while their host is still ticked.
+  const hostOf = (guest) => chosen.find((p) => p.id === guest.with)
 
   async function generate() {
     setBusy(true)
@@ -47,7 +54,7 @@ export default function TeamsTab({ slug, players, group }) {
       const res = await api.makeTeams(
         slug,
         chosen.map((p) => p.id),
-        guests.map(({ name, rating }) => ({ name, rating }))
+        guests.map((g) => ({ name: g.name, rating: g.rating, ...(hostOf(g) && { with: g.with }) }))
       )
       setTeams(res)
     } catch (err) {
@@ -115,7 +122,10 @@ export default function TeamsTab({ slug, players, group }) {
             <button className="icon-btn" aria-label={`הסרת ${g.name}`} onClick={() => setGuests((all) => all.filter((x) => x.key !== g.key))}>
               ✕
             </button>
-            <span className="check-name">{g.name}</span>
+            <span className="check-name">
+              {g.name}
+              {hostOf(g) && <span className="guest-host"> · 🤝 עם {hostOf(g).name}</span>}
+            </span>
           </div>
         ))}
       </div>
@@ -123,8 +133,19 @@ export default function TeamsTab({ slug, players, group }) {
       <form className="guest-row" onSubmit={addGuest}>
         <input type="text" placeholder="אורח חד-פעמי" value={guestName} onChange={(e) => setGuestName(e.target.value)} />
         <input type="number" min="1" max="5" step="0.01" value={guestRating} onChange={(e) => setGuestRating(e.target.value)} aria-label="דירוג אורח" />
+        <select value={guestWith} onChange={(e) => setGuestWith(e.target.value)} aria-label="באותה קבוצה עם">
+          <option value="">🤝 באותה קבוצה עם… (לא חובה)</option>
+          {chosen.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>
         <button className="secondary-btn small">הוספה</button>
       </form>
+      {guests.length === 0 && (
+        <p className="hint">אורח שמגיע עם מישהו? בחרו את החבר שלו, והם ישחקו באותה קבוצה (רק במשחק הזה).</p>
+      )}
 
       <p className="hint">
         נבחרו {poolSize} שחקנים{poolSize >= numTeams && ` → ${numTeams} קבוצות של ${caps.join(' / ')}`}

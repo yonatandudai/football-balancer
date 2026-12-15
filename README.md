@@ -26,8 +26,9 @@ possible.
 ## Features
 
 - **Fair teams in one tap.** Tick who showed up tonight (add one-off guests if
-  needed), and get teams whose rating totals are as close as possible. Team
-  sizes differ by at most one.
+  needed — a guest can come as someone's plus-one and play on their team), and
+  get teams whose rating totals are as close as possible. Team sizes differ by
+  at most one.
 - **Any team sport.** Football, basketball, volleyball or other; 2–4 teams per
   game; bib colour sets; a default kick-off time and venue for the WhatsApp
   message, which can be changed for a single game.

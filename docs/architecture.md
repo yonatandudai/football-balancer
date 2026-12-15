@@ -28,6 +28,10 @@ flowchart LR
   balanced in the browser, which meant every player's browser received every
   rating: hidden in the UI, but one look at devtools away. Moving it costs
   ~6 ms of server CPU per request.
+- **Plus-ones are one-off rules.** A guest can be sent with `with: <playerId>`
+  (a player picked tonight); the server adds that pair to the saved "together"
+  rules for this request only. It goes through the same solver, so a plus-one
+  of someone in a saved rule simply joins that block. Nothing is stored.
 - Teams come back in **random order** (team order and player order inside each
   team). Every stage of the algorithm builds teams strongest-first, so the raw
   order would hint at who is rated higher.

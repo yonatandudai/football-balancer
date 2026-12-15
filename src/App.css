@@ -439,6 +439,21 @@ button:disabled {
   width: 5rem;
 }
 
+.guest-row select {
+  flex: 1 1 100%;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #1b4332;
+  color: #f1faee;
+  font: inherit;
+}
+
+.guest-host {
+  color: #b7e4c7;
+  font-size: 0.9em;
+}
+
 /* ---------- voting ---------- */
 .vote-list {
   display: flex;

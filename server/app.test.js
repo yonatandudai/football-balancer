@@ -298,6 +298,30 @@ describe('team rules', () => {
     expect(where.get('A')).toBe(where.get('B'))
   })
 
+  it('a guest can come as a player\'s plus one, for this game only', async () => {
+    const { slug, admin, id } = await newGroup(nine)
+    await addRule(slug, admin, 'together', [id.A, id.B])
+    const tonight = [id.A, id.B, id.C, id.D, id.E, id.F, id.G, id.H]
+    for (let run = 0; run < 5; run++) {
+      const res = await call('POST', `/groups/${slug}/teams`, {
+        body: { playerIds: tonight, guests: [{ name: 'Friend', rating: 1, with: id.H }, { name: 'Pal', rating: 2, with: id.A }] },
+      })
+      expect(res.status).toBe(200)
+      const where = teamOfName(res.body.teams)
+      expect(where.get('Friend')).toBe(where.get('H'))
+      expect(where.get('Pal')).toBe(where.get('A')) // joins the saved A+B rule
+      expect(where.get('Pal')).toBe(where.get('B'))
+    }
+    // Nothing was saved.
+    expect((await call('GET', `/groups/${slug}`, { admin })).body.rules).toHaveLength(1)
+
+    // The host has to be playing tonight.
+    const absent = await call('POST', `/groups/${slug}/teams`, {
+      body: { playerIds: [id.A, id.B, id.C], guests: [{ name: 'Friend', rating: 1, with: id.H }] },
+    })
+    expect(absent.body.error).toBe('player_not_found')
+  })
+
   it('impossible rules give a clear error', async () => {
     const { slug, admin, id } = await newGroup(nine)
     // A and B must be together and apart at the same time.
