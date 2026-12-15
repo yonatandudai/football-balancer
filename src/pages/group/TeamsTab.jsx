@@ -56,19 +56,28 @@ export default function TeamsTab({ slug, players, group }) {
     setError('')
   }
   const pickPasted = (id) => setSelected((prev) => new Set(prev).add(id))
+  const unpickPasted = (id) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
   const addPastedGuest = (guest) => setGuests((g) => [...g, { ...guest, key: guestKey(), fromPaste: true }])
+  const updateGuest = (key, change) => setGuests((all) => all.map((g) => (g.key === key ? { ...g, ...change } : g)))
 
   // A plus-one only counts while their host is still ticked.
   const hostOf = (guest) => chosen.find((p) => p.id === guest.with)
 
   async function generate() {
+    const bad = guests.find((g) => !(Number(g.rating) >= 1 && Number(g.rating) <= 5))
+    if (bad) return setError(`דירוג אורח בין 1 ל-5 (${bad.name}).`)
     setBusy(true)
     setError('')
     try {
       const res = await api.makeTeams(
         slug,
         chosen.map((p) => p.id),
-        guests.map((g) => ({ name: g.name, rating: g.rating, ...(hostOf(g) && { with: g.with }) }))
+        guests.map((g) => ({ name: g.name, rating: Number(g.rating), ...(hostOf(g) && { with: g.with }) }))
       )
       setTeams(res)
     } catch (err) {
@@ -122,7 +131,7 @@ export default function TeamsTab({ slug, players, group }) {
         </button>
       </div>
 
-      {players.length > 0 && <PasteList players={players} onApply={applyPasted} onPick={pickPasted} onGuest={addPastedGuest} />}
+      {players.length > 0 && <PasteList slug={slug} players={players} onApply={applyPasted} onPick={pickPasted} onUnpick={unpickPasted} onGuest={addPastedGuest} />}
 
       {players.length === 0 && <p className="hint">אין עדיין שחקנים בקבוצה. מנהל הקבוצה יכול להוסיף אותם בלשונית "ניהול".</p>}
 
@@ -134,14 +143,35 @@ export default function TeamsTab({ slug, players, group }) {
           </label>
         ))}
         {guests.map((g) => (
-          <div key={g.key} className="check-item on">
+          <div key={g.key} className="check-item on guest-item">
             <button className="icon-btn" aria-label={`הסרת ${g.name}`} onClick={() => setGuests((all) => all.filter((x) => x.key !== g.key))}>
               ✕
             </button>
-            <span className="check-name">
-              {g.name}
-              {hostOf(g) && <span className="guest-host"> · 🤝 עם {hostOf(g).name}</span>}
-            </span>
+            <span className="check-name">{g.name}</span>
+            <div className="guest-controls">
+              <input
+                type="number"
+                min="1"
+                max="5"
+                step="0.01"
+                value={g.rating}
+                onChange={(e) => updateGuest(g.key, { rating: e.target.value })}
+                aria-label={`דירוג ${g.name}`}
+              />
+              <select
+                className={hostOf(g) ? 'linked' : ''}
+                value={hostOf(g) ? String(g.with) : ''}
+                onChange={(e) => updateGuest(g.key, { with: chosen.find((p) => String(p.id) === e.target.value)?.id ?? null })}
+                aria-label={`${g.name} באותה קבוצה עם`}
+              >
+                <option value="">🤝 באותה קבוצה עם…</option>
+                {chosen.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    🤝 עם {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         ))}
       </div>

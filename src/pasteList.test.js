@@ -58,6 +58,72 @@ describe('matchList', () => {
     expect(r.unknown[1].plusOne).toBe(true)
   })
 
+  it('prefers whole words over partial ones', () => {
+    const r = matchList('דוד', [{ id: 1, name: 'דוד ביטון' }, { id: 2, name: 'דודא' }])
+    expect(names(r.matched)).toEqual(['דוד ביטון'])
+  })
+
+  it('matches a last name or nickname word anywhere in the name', () => {
+    const r = matchList('מיני\nלוריא', [{ id: 1, name: 'רום מיני' }, { id: 2, name: 'גיא לוריא' }])
+    expect(names(r.matched)).toEqual(['רום מיני', 'גיא לוריא'])
+  })
+
+  it('tolerates ו / י spelling differences and final letters', () => {
+    const roster = [{ id: 1, name: 'עומרי' }, { id: 2, name: 'גונדא' }, { id: 3, name: 'איתי מעוז' }]
+    const r = matchList('עמרי\nגונדה\nאיתי מעז', roster)
+    expect(names(r.matched)).toEqual(['עומרי', 'גונדא', 'איתי מעוז'])
+  })
+
+  it('uses remembered nicknames first', () => {
+    const roster = [{ id: 1, name: 'רום מיני' }, { id: 2, name: 'שחר קדם' }]
+    const r = matchList('שחק', roster, { שחק: 2 })
+    expect(names(r.matched)).toEqual(['שחר קדם'])
+    expect(r.matched[0].viaAlias).toBe(true)
+    expect(matchList('שחק', roster).unknown).toHaveLength(1)
+  })
+
+  it('reads "חבר של X" as X +1', () => {
+    const roster = [{ id: 1, name: 'עומרי' }, { id: 2, name: 'אבי' }]
+    for (const line of ['חבר עמרי', 'החבר של עמרי', 'אורח של עמרי', 'חברה של עמרי']) {
+      const r = matchList(line, roster)
+      expect(r.matched).toMatchObject([{ player: { id: 1 }, plusOne: true }])
+    }
+    // Listed on his own too: ticked once, plus the guest line.
+    const both = matchList('1) עמרי\n2) חבר עמרי', roster)
+    expect(both.matched.map((m) => [m.player.id, m.plusOne])).toEqual([[1, false], [1, true]])
+  })
+
+  it('handles a real WhatsApp list and stops at the waiting list', () => {
+    const roster = ['אסף גוזלן', 'רום מיני', 'שחק', 'עומרי', 'עוז ויזר', 'אבי', 'עוז מדואל', 'שי', 'אסף בסאלי']
+      .map((name, id) => ({ id, name }))
+    const list = `*סגל לראשון ב19:00 בחי כיף ⚽*
+1) אסף גוזלן
+2) מיני
+3) שחק
+4) עמרי
+5) עידו חקשור
+6) עוז ויזר
+7) אבי
+8) עוז
+13) עוז מדואל
+17) אסף בסאלי
+
+*ממתינים*
+1) שי
+2) חבר עמרי
+3)`
+    const r = matchList(list, roster)
+    expect(names(r.matched)).toEqual(['אסף גוזלן', 'רום מיני', 'שחק', 'עומרי', 'עוז ויזר', 'אבי', 'עוז מדואל', 'אסף בסאלי'])
+    expect(r.unknown.map((u) => u.name)).toEqual(['עידו חקשור'])
+    expect(r.ambiguous.map((a) => a.line)).toEqual(['8) עוז'])
+  })
+
+  it('stops at other waiting-list headings', () => {
+    for (const heading of ['ממתינים:', '*מזמינים*', 'רשימת המתנה', '⏳ המתנה ⏳']) {
+      expect(cleanLine(heading)).toEqual({ waiting: true })
+    }
+  })
+
   it('keeps the +1 on matched players', () => {
     const r = matchList('1. עוז ויזר +1\n2. אבי', players)
     expect(r.matched.map((m) => m.plusOne)).toEqual([true, false])

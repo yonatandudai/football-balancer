@@ -30,8 +30,11 @@ possible.
   get teams whose rating totals are as close as possible. Team sizes differ by
   at most one.
 - **Paste the WhatsApp list.** Paste the group's sign-up list and the right
-  players are ticked: "גיא ל" finds "גיא לוריא", "+1" adds a plus-one guest,
-  and unclear names are resolved in one tap.
+  players are ticked: "גיא ל" finds "גיא לוריא", "מיני" finds "רום מיני",
+  "עמרי" finds "עומרי", "+1" or "חבר של…" adds a plus-one guest, and the
+  waiting list ("ממתינים") is left out. Unclear names are resolved in one tap
+  and remembered as nicknames for next time. Any guest can be paired with a
+  player to play on the same team.
 - **Any team sport.** Football, basketball, volleyball or other; 2–4 teams per
   game; bib colour sets; a default kick-off time and venue for the WhatsApp
   message, which can be changed for a single game.
