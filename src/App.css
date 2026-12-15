@@ -449,6 +449,61 @@ button:disabled {
   font: inherit;
 }
 
+.paste-list {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 0.65rem 0.9rem;
+}
+
+.paste-list summary {
+  font-weight: 700;
+}
+
+.paste-list[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.paste-list > button {
+  align-self: flex-start;
+}
+
+.paste-report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.paste-report .success {
+  color: #95d5b2;
+  margin: 0;
+}
+
+.paste-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.paste-item .chip {
+  white-space: nowrap;
+}
+
+.paste-item select {
+  padding: 0.3rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: #1b4332;
+  color: #f1faee;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
 .guest-host {
   color: #b7e4c7;
   font-size: 0.9em;

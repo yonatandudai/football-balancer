@@ -5,6 +5,10 @@ import { teamCapacities } from '../../balance.js'
 import { api, errorMessage } from '../../api.js'
 import { sportOf } from '../../sports.js'
 import TeamsResult from '../../components/TeamsResult.jsx'
+import PasteList from '../../components/PasteList.jsx'
+
+let guestSeq = 0
+const guestKey = () => `guest-${++guestSeq}`
 
 export default function TeamsTab({ slug, players, group }) {
   const numTeams = group.numTeams
@@ -38,11 +42,21 @@ export default function TeamsTab({ slug, players, group }) {
     if (!(rating >= 1 && rating <= 5)) return setError('דירוג אורח בין 1 ל-5.')
     // with: the player who brought them; they'll be on the same team tonight.
     const host = chosen.find((p) => String(p.id) === guestWith)
-    setGuests((g) => [...g, { key: `guest-${Date.now()}`, name: `${name} (אורח)`, rating, with: host?.id ?? null }])
+    setGuests((g) => [...g, { key: guestKey(), name: `${name} (אורח)`, rating, with: host?.id ?? null }])
     setGuestName('')
     setGuestWith('')
     setError('')
   }
+
+  // Pasting a list replaces tonight's selection; guests added by an earlier
+  // paste are replaced too, ones typed by hand are kept.
+  function applyPasted(ids, plusOnes) {
+    setSelected(new Set(ids))
+    setGuests((g) => [...g.filter((x) => !x.fromPaste), ...plusOnes.map((p) => ({ ...p, key: guestKey(), fromPaste: true }))])
+    setError('')
+  }
+  const pickPasted = (id) => setSelected((prev) => new Set(prev).add(id))
+  const addPastedGuest = (guest) => setGuests((g) => [...g, { ...guest, key: guestKey(), fromPaste: true }])
 
   // A plus-one only counts while their host is still ticked.
   const hostOf = (guest) => chosen.find((p) => p.id === guest.with)
@@ -107,6 +121,8 @@ export default function TeamsTab({ slug, players, group }) {
           ניקוי
         </button>
       </div>
+
+      {players.length > 0 && <PasteList players={players} onApply={applyPasted} onPick={pickPasted} onGuest={addPastedGuest} />}
 
       {players.length === 0 && <p className="hint">אין עדיין שחקנים בקבוצה. מנהל הקבוצה יכול להוסיף אותם בלשונית "ניהול".</p>}
 
